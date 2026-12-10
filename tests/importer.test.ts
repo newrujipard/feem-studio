@@ -26,7 +26,7 @@ describe('importer', () => {
     expect(c.stills).toEqual(['d.JPG', 'e.png', 'f.heic']);
     expect(c.ignored).toEqual(['IMG_0001.AAE', '.DS_Store', 'g.txt']);
     expect(result.ignored.sort()).toEqual(['.DS_Store', 'IMG_0001.AAE']);
-    expect(result.clips.map(c => c.sourceName).sort()).toEqual(['hdr.mov', 'hevc60.mov', 'landscape.mp4', 'photo.jpg']);
+    expect(result.clips.map(c => c.sourceName).sort()).toEqual(['h264-4s.mp4', 'hdr.mov', 'hevc60.mov', 'landscape.mp4', 'photo.jpg']);
   });
 
   it('normalizes 60fps HEVC to 1080x1920 30fps h264', () => {
