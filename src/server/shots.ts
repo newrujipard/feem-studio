@@ -59,3 +59,14 @@ export async function addManualSegment(clip: Clip, inSec: number, outSec: number
   await ffmpeg(['-ss', String((inSec + outSec) / 2), '-i', clip.proxyPath, '-frames:v', '1', '-vf', 'scale=216:384', '-q:v', '4', thumbPath]);
   return [...segs, { inSec: round(inSec), outSec: round(outSec), thumbPath, manual: true }].sort((a, b) => a.inSec - b.inSec);
 }
+
+/** A small still of a clip at second t (rounded to 0.5 s), cached next to the clip. */
+export async function frameAt(clip: Clip, t: number): Promise<string> {
+  const sec = Math.max(0, Math.min(Math.max(0, clip.durationSec - 0.05), Math.round(t * 2) / 2));
+  const path = join(dirname(clip.proxyPath), `frame-${sec.toFixed(1)}.jpg`);
+  if (!(await exists(path))) {
+    const src = clip.kind === 'still' ? clip.normalizedPath : clip.proxyPath;
+    await ffmpeg([...(clip.kind === 'still' ? [] : ['-ss', String(sec)]), '-i', src, '-frames:v', '1', '-vf', 'scale=144:256', '-q:v', '5', path]);
+  }
+  return path;
+}

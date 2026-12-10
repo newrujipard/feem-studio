@@ -10,7 +10,7 @@ import { buildTimeline, FPS, MIN_SHOT_SEC } from '../shared/timeline';
 import { createProject, listProjects, loadProject, saveProject } from './projects';
 import { getImportJob, runningImport, startImport } from './importJobs';
 import { scriptFileToText } from './scriptFile';
-import { addManualSegment, filmstrip } from './shots';
+import { addManualSegment, filmstrip, frameAt } from './shots';
 import { analyzeClip } from './analysis';
 import { autocut } from '../shared/autocut';
 import { relative } from 'node:path';
@@ -113,6 +113,16 @@ export function createApp() {
     const fresh = await loadProject(p.id);
     await saveProject({ ...fresh, clips: fresh.clips.map(c => (c.id === clip.id ? { ...c, segments } : c)) });
     res.json(await loadProject(p.id));
+  }));
+  app.get('/api/projects/:id/clips/:clipId/frame', wrap(async (req, res) => {
+    const p = await load(req.params.id, res);
+    if (!p) return;
+    const clip = p.clips.find(c => c.id === req.params.clipId);
+    const t = Number(req.query.t);
+    if (!clip) return res.status(404).end();
+    if (!Number.isFinite(t)) return res.status(400).end();
+    res.setHeader('Cache-Control', 'max-age=86400');
+    res.sendFile(await frameAt(clip, t));
   }));
   app.post('/api/projects/:id/autocut', wrap(async (req, res) => {
     let p = await load(req.params.id, res);

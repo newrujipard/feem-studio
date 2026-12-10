@@ -89,6 +89,16 @@ describe('api', () => {
     expect(q.sections.map((s: any) => s.placements)).toEqual(p.sections.map((s: any) => s.placements));
   }, 300000);
 
+  it('serves a small frame of a clip at any second (cached)', async () => {
+    const c = (await request(app).post('/api/projects').send({ name: 'frame', reviewType: 'food' })).body;
+    await importAndWait(c.id, join(folder, 'multi'));
+    const clip = (await request(app).get(`/api/projects/${c.id}`)).body.clips[0];
+    const r = await request(app).get(`/api/projects/${c.id}/clips/${clip.id}/frame?t=3.2`).expect(200);
+    expect(r.headers['content-type']).toMatch(/jpeg/);
+    await request(app).get(`/api/projects/${c.id}/clips/${clip.id}/frame?t=99`).expect(200);
+    await request(app).get(`/api/projects/${c.id}/clips/${clip.id}/frame?t=abc`).expect(400);
+  }, 120000);
+
   it('rejects bad reviewType', async () => {
     await request(app).post('/api/projects').send({ name: 'x', reviewType: 'cars' }).expect(400);
   });
