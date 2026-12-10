@@ -7,8 +7,10 @@ import { FPS, type Timeline as TL } from '../../src/shared/timeline';
 import { frameSrc } from '../api';
 import { PRESET_LABEL } from '../labels';
 import type { ShotRef } from '../../src/shared/edit';
+import type { ShotTab } from './ShotTools';
+import { usePlayerFrame } from '../usePlayerFrame';
 
-export type Selection = { kind: 'shot'; ref: ShotRef } | { kind: 'text'; sectionId: string } | { kind: 'section'; sectionId: string } | null;
+export type Selection = { kind: 'shot'; ref: ShotRef; tab?: ShotTab } | { kind: 'text'; sectionId: string } | { kind: 'section'; sectionId: string } | { kind: 'free'; id: string } | null;
 
 const SECTION_HUE = ['#F7B8CF', '#9AD3F5', '#FFE27A', '#C9B6F2', '#A8E6CF', '#FFC09F', '#B5EAD7', '#E2C2FF', '#FFDAC1', '#C7CEEA'];
 const fmt = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
@@ -26,9 +28,11 @@ const Chip: React.FC<{ id: string; label: string; color: string; empty: boolean;
 export const Timeline: React.FC<{
   project: Project; timeline: TL; playerRef: React.RefObject<PlayerRef>; selection: Selection; onSelect: (s: Selection) => void;
   onTrim: (ref: ShotRef, sec: number) => void; onMove: (from: ShotRef, to: ShotRef) => void;
-}> = ({ project, timeline, playerRef, selection, onSelect, onTrim, onMove }) => {
+  onMoveText: (id: string, fromSec: number) => void; tools?: React.ReactNode;
+}> = ({ project, timeline, playerRef, selection, onSelect, onTrim, onMove, onMoveText, tools }) => {
   const [pps, setPps] = useState(70);
-  const [frame, setFrame] = useState(0);
+  const frame = usePlayerFrame(playerRef, timeline.durationInFrames > 0);
+  const [textDrag, setTextDrag] = useState<{ id: string; startX: number; from: number; dx: number } | null>(null);
   const [drag, setDrag] = useState<{ kind: 'trim' | 'move'; ref: ShotRef; startX: number; dx: number } | null>(null);
   const tracks = useRef<HTMLDivElement>(null);
   const defs = defsFor(project);
@@ -36,12 +40,15 @@ export const Timeline: React.FC<{
   const label = (id: string) => project.sections.find(s => s.sectionId === id)?.label ?? defs.get(id)?.label ?? id;
 
   useEffect(() => {
-    const p = playerRef.current;
-    if (!p) return;
-    const f = (e: any) => setFrame(e.detail.frame);
-    p.addEventListener('frameupdate', f);
-    return () => p.removeEventListener('frameupdate', f);
-  }, [playerRef, timeline.durationInFrames > 0]);
+    if (!textDrag) return;
+    const move = (e: PointerEvent) => setTextDrag(d => (d ? { ...d, dx: e.clientX - d.startX } : d));
+    const up = (e: PointerEvent) => {
+      const d = textDrag; setTextDrag(null);
+      if (Math.abs(e.clientX - d.startX) > 4) onMoveText(d.id, Math.max(0, Math.round((d.from + (e.clientX - d.startX) / pps) * 10) / 10));
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up, { once: true });
+    return () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
+  }, [textDrag?.id]);
 
   const total = timeline.durationInFrames / FPS;
   const width = Math.max(600, (total + 2) * pps);
@@ -79,6 +86,7 @@ export const Timeline: React.FC<{
 
   return (
     <div className="timeline">
+      {tools}
       <div className="tl-bar">
         <span className="time">{fmt(frame / FPS)} / {fmt(total)}</span>
         <div className="chips">
@@ -114,6 +122,10 @@ export const Timeline: React.FC<{
               );
             })}
             {timeline.transitions.map((t, i) => <span key={i} className="tr" title={t.id} style={{ left: 8 + (t.atFrame + t.durationInFrames / 2) / FPS * pps - 9 }}>⋈</span>)}
+            {timeline.shots.slice(1).map(s => (
+              <button key={`cut-${s.sectionId}-${s.index}`} className="cutpoint" title="เลือกทรานซิชัน" data-testid="cutpoint"
+                style={{ left: 8 + s.fromFrame / FPS * pps - 9 }} onClick={() => onSelect({ kind: 'shot', ref: { sectionId: s.sectionId!, index: s.index! }, tab: 'transition' })} />
+            ))}
           </div>
           <div className="track text" data-testid="track-text">
             {timeline.overlays.filter(o => o.presetId !== 'none').map(o => {
@@ -123,6 +135,18 @@ export const Timeline: React.FC<{
                 <div key={o.sectionId} data-testid={`textbar-${o.sectionId}`} className={`bar ${active ? 'sel' : ''}`} onClick={() => onSelect({ kind: 'text', sectionId: o.sectionId })}
                   style={{ left: 8 + o.fromFrame / FPS * pps, width: Math.max(16, o.durationInFrames / FPS * pps - 2) }}>
                   {o.presetId === 'lookLabel' || o.presetId === 'lookWith' ? `Look ${o.index} · ${txt}` : txt.split('\n')[0]}
+                </div>
+              );
+            })}
+          </div>
+          <div className="track free" data-testid="track-free">
+            {(timeline.texts ?? []).map(t => {
+              const dragging = textDrag?.id === t.id;
+              return (
+                <div key={t.id} data-testid="free-bar" className={`fbar ${selection?.kind === 'free' && selection.id === t.id ? 'sel' : ''}`}
+                  style={{ left: 8 + t.fromFrame / FPS * pps + (dragging ? textDrag!.dx : 0), width: Math.max(16, t.durationInFrames / FPS * pps - 2) }}
+                  onPointerDown={e => { onSelect({ kind: 'free', id: t.id }); setTextDrag({ id: t.id, startX: e.clientX, from: t.fromFrame / FPS, dx: 0 }); }}>
+                  T {t.text.split('\n')[0]}
                 </div>
               );
             })}

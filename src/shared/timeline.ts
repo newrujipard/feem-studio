@@ -1,4 +1,4 @@
-import type { Clip, Project } from './types';
+import type { Clip, FreeText, Project, ShotLook } from './types';
 import { defsFor, targetSecFor, type TransitionId } from './templates';
 
 export const FPS = 30;
@@ -6,6 +6,7 @@ export const TRANSITION_FRAMES = 15;
 export const MIN_SHOT_SEC = 0.3;
 
 export interface Shot { clipId: string; src: string; fromFrame: number; durationInFrames: number; trimStartFrame: number; mirror: boolean; kind: 'video' | 'still'; volume?: number;
+  playbackRate?: number; freeze?: boolean; look?: ShotLook;
   /** where this shot lives in the project (for editing from the timeline) */
   sectionId?: string; index?: number }
 export interface Overlay { sectionId: string; presetId: string; fields: Record<string, string>; fromFrame: number; durationInFrames: number; index: number }
@@ -13,6 +14,9 @@ export interface TransitionItem { id: TransitionId; atFrame: number; durationInF
 export interface Timeline {
   durationInFrames: number; shots: Shot[]; overlays: Overlay[]; transitions: TransitionItem[];
   warnings: string[]; audio: Project['audio']; style: Project['style'];
+  /** fonts the user added on this Mac (filled in by whoever shows or renders the reel) */
+  fonts?: { family: string; src: string }[];
+  texts?: (Omit<FreeText, 'fromSec' | 'durSec'> & { fromFrame: number; durationInFrames: number })[];
 }
 
 const fr = (sec: number) => Math.round(sec * FPS);
@@ -36,7 +40,7 @@ export function buildTimeline(p: Project, srcFor: (c: Clip) => string): Timeline
     let perShot = def.shotSec ?? (def.sectionSec ?? 3) / placed.length;
     if (def.maxShotSec) perShot = Math.min(perShot, def.maxShotSec);
 
-    addTransition(def.transitionIn, cursor);
+    addTransition(placed[0].transition ?? def.transitionIn, cursor);
     const start = cursor;
     // a section timed by its voice-over shares exactly that many frames between its shots
     const target = s.targetSec ? fr(s.targetSec) : null;
@@ -44,19 +48,26 @@ export function buildTimeline(p: Project, srcFor: (c: Clip) => string): Timeline
     placed.forEach((pl, i) => {
       const index = s.placements.indexOf(pl);
       const c = clips.get(pl.clipId)!;
+      const speed = pl.speed && pl.speed > 0 ? pl.speed : 1;
+      // frames the footage can fill at this speed, up to the end of its shot / clip
+      const room = () => Math.floor(((Math.min(c.durationSec, pl.limitSec ?? Infinity) - pl.inSec) * FPS) / speed);
       let frames: number;
-      if (pl.outSec != null) frames = fr(pl.outSec - pl.inSec);
+      if (pl.freeze) frames = fr(pl.freeze);
+      else if (pl.outSec != null) frames = fr((pl.outSec - pl.inSec) / speed);
       else if (target) {
         frames = share(i);
-        if (c.kind === 'video') frames = Math.min(frames, Math.floor((Math.min(c.durationSec, pl.limitSec ?? Infinity) - pl.inSec) * FPS));
+        if (c.kind === 'video') frames = Math.min(frames, room());
       } else {
         frames = def.clipLengthMaxSec ? fr(def.clipLengthMaxSec) : fr(perShot);
-        if (c.kind === 'video') frames = Math.min(frames, Math.floor((Math.min(c.durationSec, pl.limitSec ?? Infinity) - pl.inSec) * FPS));
+        if (c.kind === 'video') frames = Math.min(frames, room());
       }
       frames = Math.max(1, frames);
-      if (i > 0) addTransition(def.transitionBetween, cursor);
+      if (i > 0) addTransition(pl.transition ?? def.transitionBetween, cursor);
+      const volume = pl.volume ?? def.volume;
       shots.push({ clipId: c.id, src: srcFor(c), fromFrame: cursor, durationInFrames: frames,
-        trimStartFrame: c.kind === 'video' ? fr(pl.inSec) : 0, mirror: pl.mirror, kind: c.kind, ...(def.volume !== undefined ? { volume: def.volume } : {}), sectionId: s.sectionId, index });
+        trimStartFrame: c.kind === 'video' ? fr(pl.inSec) : 0, mirror: pl.mirror, kind: c.kind, ...(volume !== undefined ? { volume } : {}),
+        ...(speed !== 1 && !pl.freeze ? { playbackRate: speed } : {}), ...(pl.freeze ? { freeze: true } : {}), ...(pl.look ? { look: pl.look } : {}),
+        sectionId: s.sectionId, index });
       cursor += frames;
     });
 
@@ -73,5 +84,10 @@ export function buildTimeline(p: Project, srcFor: (c: Clip) => string): Timeline
   const [lo, hi] = targetSecFor(p.reviewType);
   if (cursor > 0 && (totalSec < lo || totalSec > hi)) warnings.unshift(`ยาว ${totalSec.toFixed(1)} วิ (เป้า ${lo}–${hi})`);
 
-  return { durationInFrames: cursor, shots, overlays, transitions, warnings, audio: p.audio, style: p.style };
+  const texts = (p.texts ?? []).flatMap(({ fromSec, durSec, ...t }) => {
+    const from = fr(fromSec);
+    const dur = Math.min(fr(durSec), cursor - from);
+    return dur > 0 ? [{ ...t, fromFrame: from, durationInFrames: dur }] : [];
+  });
+  return { durationInFrames: cursor, shots, overlays, transitions, warnings, audio: p.audio, style: p.style, texts };
 }

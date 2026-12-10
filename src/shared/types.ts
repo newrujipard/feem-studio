@@ -1,3 +1,4 @@
+import type { TransitionId } from './templates';
 export type ReviewType = 'fashion' | 'clinic' | 'food' | 'product' | 'lifestyle';
 
 export interface Clip {
@@ -53,7 +54,37 @@ export interface Placement { clipId: string; inSec: number; outSec: number | nul
   /** when placed from a segment: the shot may not run past this second of the clip */
   limitSec?: number;
   /** why the AI picked this shot */
-  reason?: string }
+  reason?: string;
+  /** playback speed (0.25–4, default 1) */
+  speed?: number;
+  /** freeze frame: hold the picture at inSec for this many seconds */
+  freeze?: number;
+  /** zoom / position / colour of this shot */
+  look?: ShotLook;
+  /** this shot's own sound level (0 = mute, 1 = full), overriding the project's */
+  volume?: number;
+  /** transition into this shot, overriding the template's ('cut' = none) */
+  transition?: TransitionId }
+
+export interface ShotLook {
+  /** zoom 1–3, position in % of the frame */
+  scale: number; x: number; y: number;
+  /** 1 = unchanged */
+  brightness: number; contrast: number; saturation: number;
+  /** −1 (cool/blue) … 1 (warm/orange) */
+  warmth: number;
+  /** name of the filter preset these values came from */
+  filter?: string;
+}
+
+export type TextStyle = 'outline' | 'box' | 'shadow' | 'plain';
+/** Text placed freely on the video, like CapCut's text layer. */
+export interface FreeText {
+  id: string; text: string; fromSec: number; durSec: number;
+  font: string; size: number; color: string; style: TextStyle;
+  /** centre of the text, % of the frame */
+  x: number; y: number;
+}
 
 export interface SectionNotes { shots: string[]; vo: string; visual: string[] }
 
@@ -68,7 +99,8 @@ export interface SectionState {
   targetSec?: number | null;
 }
 
-export type BodyFont = 'Mali' | 'IBM Plex Sans Thai Looped';
+/** a bundled font ('Mali', 'IBM Plex Sans Thai Looped') or the family name of a font the user added */
+export type BodyFont = string;
 
 export interface Project {
   id: string; name: string; reviewType: ReviewType;
@@ -76,6 +108,7 @@ export interface Project {
   audio: { keepOriginal: boolean; volume: number };
   style: { bodyFont: BodyFont; accent: string };
   script?: { text: string; caption: string };
+  texts?: FreeText[];
 }
 
 export const DEFAULT_ACCENT = '#F7B8CF';

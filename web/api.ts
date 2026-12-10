@@ -10,11 +10,14 @@ export interface StripInfo { url: string; cols: number; count: number; tileW: nu
 export interface ImportStatus { total: number; finished: number; ignored: string[]; done?: boolean; error?: string }
 export interface AiStatus { stage: 'measure' | 'look' | 'match' | 'done'; done: boolean; progress: number; total: number; warning?: string; error?: string; project?: Project }
 export interface AppSettings { hasGeminiKey: boolean; keyHint?: string; geminiModel: string; models: string[] }
-export type ProjectSummary = Pick<Project, 'id' | 'name' | 'reviewType' | 'updatedAt'>;
+export type ProjectSummary = Pick<Project, 'id' | 'name' | 'reviewType' | 'updatedAt'> & { clips: number; cover?: string };
 export const api = {
   list: () => fetch('/api/projects').then(r => j<ProjectSummary[]>(r)),
   create: (name: string, reviewType: ReviewType) => fetch('/api/projects', send('POST', { name, reviewType })).then(r => j<Project>(r)),
   get: (id: string) => fetch(`/api/projects/${id}`).then(r => j<Project>(r)),
+  rename: (id: string, name: string) => fetch(`/api/projects/${id}/rename`, send('POST', { name })).then(r => j<Project>(r)),
+  duplicate: (id: string) => fetch(`/api/projects/${id}/duplicate`, send('POST')).then(r => j<Project>(r)),
+  remove: (id: string) => fetch(`/api/projects/${id}`, send('DELETE')).then(r => j<{ ok: true }>(r)),
   save: (p: Project) => fetch(`/api/projects/${p.id}`, send('PUT', p)).then(r => j<Project>(r)),
   pickFolder: () => fetch('/api/pick-folder', send('POST')).then(r => j<{ folder?: string; cancelled?: boolean }>(r)),
   importFolder: (id: string, folder: string) => fetch(`/api/projects/${id}/import`, send('POST', { folder })).then(r => j<{ jobId: string }>(r)),

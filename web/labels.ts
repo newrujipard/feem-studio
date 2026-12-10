@@ -5,3 +5,15 @@ export const PRESET_LABEL: Record<string, string> = {
   priceFire: 'ราคา 🔥', serifTitle: 'Title serif',
   productTitle: 'ชื่อสินค้าตัวเส้นขอบ', caption: 'คำบรรยายเล็ก', lookWith: 'LOOK + ใส่คู่กับ', neonFrame: 'กรอบนีออน', buyChannels: 'ช่องทางซื้อ',
 };
+
+export const TRANSITION_LABEL: Record<string, string> = {
+  cut: 'ตัดตรง (ไม่มี)', igPost: 'โพสต์ IG', phoneSwipe: 'ปัดจอมือถือ', tiktokScroll: 'เลื่อน TikTok', whiteFlash: 'แฟลชขาว',
+  slidePush: 'สไลด์ดัน', pixelGlitch: 'กลิตช์', heartWipe: 'หัวใจกวาด', pipCursor: 'เมาส์คลิก',
+};
+
+/** Fonts that come with the app. */
+export const BUILTIN_FONTS: { family: string; label: string }[] = [
+  { family: 'Mali', label: 'Mali (กลม น่ารัก)' },
+  { family: 'IBM Plex Sans Thai Looped', label: 'IBM Plex Thai (เรียบ)' },
+  { family: 'Feem Serif', label: 'Serif (หรู)' },
+];

@@ -149,3 +149,75 @@ test('AI eyes: save a Gemini key, Autocut watches the clips, each shot says why 
   await page.getByTestId('ai-settings').getByRole('button', { name: 'ลบ key' }).click();
   await expect(page.getByTestId('ai-settings')).toContainText('ยังไม่ได้ใส่ key');
 });
+
+test('pro tools: split, freeze, speed, filter, free text in my own font, shortcuts, undo', async ({ page }) => {
+  await newProject(page, 'เครื่องมือ');
+  await importFootage(page, 5);
+  await page.getByRole('button', { name: '✨ Autocut' }).click();
+  await expect(page.getByTestId('block').first()).toBeVisible({ timeout: 60_000 });
+  const blocks = page.getByTestId('block');
+  const n0 = await blocks.count();
+
+  // split the first shot in the middle (click the block, move the playhead into it, ⌘B)
+  const b0 = (await blocks.first().boundingBox())!;
+  await blocks.first().click({ position: { x: b0.width / 2, y: 10 } });
+  await page.locator('.ruler').click({ position: { x: b0.x - (await page.locator('.ruler').boundingBox())!.x + b0.width / 2, y: 5 } });
+  await page.keyboard.press('ControlOrMeta+b');
+  await expect(blocks).toHaveCount(n0 + 1);
+
+  // step the playhead 10 frames into the second half (→), then freeze: shot + still + rest
+  for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowRight');
+  await page.getByTestId('tool-freeze').click();
+  await expect(blocks).toHaveCount(n0 + 3);
+
+  // speed 2× on the selected shot
+  await blocks.nth(0).click();
+  await page.getByTestId('tool-speed').click();
+  await page.getByTestId('speed-2').click();
+  await expect(page.getByTestId('speed-2')).toHaveClass(/on/);
+
+  // a colour filter, then the same colour on every shot
+  await page.getByTestId('tab-picture').click();
+  await page.getByTestId('filter-ละมุน').click();
+  await page.getByTestId('look-all').click();
+
+  // free text with a font added from the Mac
+  await page.keyboard.press('Escape');
+  await page.locator('.stage').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('t');
+  await expect(page.getByTestId('inspector-free-text')).toBeVisible();
+  await page.getByTestId('free-text-input').fill('ลด 50%');
+  await page.getByTestId('font-file').setInputFiles(join(import.meta.dirname, '..', '..', 'assets', 'fonts', 'mali-thai-600-normal.woff2'));
+  await expect(page.getByTestId('font-select')).toHaveValue(/^Mali/);
+  await expect(page.getByTestId('free-bar')).toContainText('ลด 50%');
+  await expect(page.getByTestId('preview').getByText('ลด 50%')).toBeVisible();
+  await page.screenshot({ path: 'tests/out/editor-tools.png' });
+
+  // Delete removes the text; ⌘Z brings it back
+  await page.getByTestId('free-text-delete').click();
+  await expect(page.getByTestId('free-bar')).toHaveCount(0);
+  await page.locator('.stage').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.getByTestId('free-bar')).toHaveCount(1);
+});
+
+test('home: rename, duplicate and delete old work', async ({ page }) => {
+  await newProject(page, 'งานเก่า ก');
+  await page.goto('/');
+  const row = (name: string) => page.getByTestId('project-row').filter({ hasText: name });
+  await expect(row('งานเก่า ก')).toBeVisible();
+
+  await row('งานเก่า ก').getByTestId('rename').click();
+  await page.getByTestId('rename-input').fill('งานเก่า ข');
+  await page.getByTestId('rename-input').press('Enter');
+  await expect(row('งานเก่า ข')).toBeVisible();
+
+  await row('งานเก่า ข').getByTestId('duplicate').click();
+  await expect(row('งานเก่า ข (สำเนา)')).toBeVisible();
+
+  page.once('dialog', d => d.accept());
+  await row('งานเก่า ข (สำเนา)').getByTestId('delete').click();
+  await expect(row('งานเก่า ข (สำเนา)')).toHaveCount(0);
+  await expect(row('งานเก่า ข')).toHaveCount(1);
+  await page.screenshot({ path: 'tests/out/home.png' });
+});

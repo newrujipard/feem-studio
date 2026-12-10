@@ -16,7 +16,7 @@ export function mediaBaseUrl(root: string): Promise<string> {
       try { size = statSync(file).size; } catch { res.statusCode = 404; return res.end(); }
       const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
       const start = m && m[1] ? Number(m[1]) : 0, end = m && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
-      res.writeHead(m ? 206 : 200, { 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes',
+      res.writeHead(m ? 206 : 200, { 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes', 'Access-Control-Allow-Origin': '*',
         ...(m ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}) });
       createReadStream(file, { start, end }).pipe(res);
     });

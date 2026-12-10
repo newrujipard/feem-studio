@@ -35,7 +35,7 @@ describe('projects', () => {
     const b = await mod.createProject('b', 'clinic');
     const l = await mod.listProjects();
     expect(l.map(x => x.id)).toEqual([b.id, a.id]);
-    expect(Object.keys(l[0]).sort()).toEqual(['id', 'name', 'reviewType', 'updatedAt']);
+    expect(Object.keys(l[0]).sort()).toEqual(['clips', 'id', 'name', 'reviewType', 'updatedAt']); // + cover once it has footage
   });
   it('save is atomic', async () => {
     const p = await mod.createProject('a', 'food');

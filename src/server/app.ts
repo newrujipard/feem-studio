@@ -7,13 +7,14 @@ import { platform } from 'node:os';
 import type { Project, ReviewType } from '../shared/types';
 import { REVIEW_TYPES, defFor } from '../shared/templates';
 import { buildTimeline, FPS, MIN_SHOT_SEC } from '../shared/timeline';
-import { createProject, listProjects, loadProject, saveProject } from './projects';
+import { createProject, deleteProject, duplicateProject, listProjects, loadProject, renameProject, saveProject } from './projects';
 import { getImportJob, runningImport, startImport } from './importJobs';
 import { scriptFileToText } from './scriptFile';
 import { addManualSegment, filmstrip, frameAt } from './shots';
 import { ensureCandidates, getAiJob, startAiCut, startOver } from './aiCut';
 import { loadSettings, publicSettings, saveSettings } from './settings';
 import { GEMINI_MODELS } from './gemini';
+import { addFont, FontError, listFonts, removeFont } from './fonts';
 import { autocut } from '../shared/autocut';
 import { relative } from 'node:path';
 import { applyScript, parseScript } from '../shared/script';
@@ -59,6 +60,24 @@ export function createApp() {
     const { name, reviewType } = req.body ?? {};
     if (!REVIEW_TYPES.includes(reviewType) || typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'name/reviewType' });
     res.status(201).json(await createProject(name.trim(), reviewType));
+  }));
+  app.post('/api/projects/:id/rename', wrap(async (req, res) => {
+    const p = await load(req.params.id, res);
+    if (!p) return;
+    const name = String(req.body?.name ?? '').trim();
+    if (!name) return res.status(400).json({ error: 'ชื่องานว่าง' });
+    res.json(await renameProject(p.id, name));
+  }));
+  app.post('/api/projects/:id/duplicate', wrap(async (req, res) => {
+    const p = await load(req.params.id, res);
+    if (p) res.status(201).json(await duplicateProject(p.id));
+  }));
+  app.delete('/api/projects/:id', wrap(async (req, res) => {
+    const p = await load(req.params.id, res);
+    if (!p) return;
+    if (runningImport(p.id)) return res.status(409).json({ error: 'กำลังนำเข้าฟุตเทจอยู่ รอให้เสร็จก่อนลบ' });
+    await deleteProject(p.id);
+    res.json({ ok: true });
   }));
   app.get('/api/projects/:id', wrap(async (req, res) => { const p = await load(req.params.id, res); if (p) res.json(p); }));
   app.put('/api/projects/:id', wrap(async (req, res) => {
@@ -147,6 +166,15 @@ export function createApp() {
       const [commit, date, ...msg] = stdout.trim().split('|');
       res.json({ commit, date, message: msg.join('|') });
     } catch { res.json({ commit: 'zip', date: '', message: 'ติดตั้งจากไฟล์ zip (ไม่อัปเดตอัตโนมัติ)' }); }
+  }));
+  app.get('/api/fonts', wrap(async (_req, res) => { res.json(await listFonts()); }));
+  app.post('/api/fonts', wrap(async (req, res) => {
+    try { res.status(201).json(await addFont(String(req.body?.name ?? ''), Buffer.from(String(req.body?.base64 ?? ''), 'base64'))); }
+    catch (e) { if (e instanceof FontError) return res.status(400).json({ error: e.message }); throw e; }
+  }));
+  app.delete('/api/fonts/:file', wrap(async (req, res) => {
+    try { await removeFont(req.params.file); res.json({ ok: true }); }
+    catch (e: any) { if (e instanceof FontError) return res.status(400).json({ error: e.message }); if (e?.code === 'ENOENT') return res.status(404).end(); throw e; }
   }));
   app.get('/api/settings', wrap(async (_req, res) => { res.json(publicSettings(await loadSettings())); }));
   app.put('/api/settings', wrap(async (req, res) => {

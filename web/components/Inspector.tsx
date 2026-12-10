@@ -1,5 +1,6 @@
 import React from 'react';
-import type { Project, SectionState } from '../../src/shared/types';
+import type { Placement, Project, SectionState, ShotLook } from '../../src/shared/types';
+import { ShotTools, type ShotTab } from './ShotTools';
 import { defsFor } from '../../src/shared/templates';
 import { FPS, type Timeline } from '../../src/shared/timeline';
 import { suggestions, type ShotRef } from '../../src/shared/edit';
@@ -23,7 +24,11 @@ export const Inspector: React.FC<{
   project: Project; timeline: Timeline; selection: Selection; selectedBin: string | null;
   onSection: (s: SectionState) => void; onTrim: (r: ShotRef, sec: number) => void; onReplace: (r: ShotRef, c: Pick<Candidate, 'clipId' | 'inSec' | 'outSec'>) => void;
   onRemove: (r: ShotRef) => void; onMirror: (r: ShotRef) => void; onSwap: (a: string, b: string) => void; onAddSelected: (sectionId: string) => void;
-}> = ({ project, timeline, selection, selectedBin, onSection, onTrim, onReplace, onRemove, onMirror, onSwap, onAddSelected }) => {
+  onPatch: (r: ShotRef, patch: Partial<Placement>) => void; onLookAll: (look: ShotLook) => void;
+}> = ({ project, timeline, selection, selectedBin, onSection, onTrim, onReplace, onRemove, onMirror, onSwap, onAddSelected, onPatch, onLookAll }) => {
+  const [tab, setTab] = React.useState<ShotTab>('base');
+  const wanted = selection?.kind === 'shot' ? selection.tab : undefined;
+  React.useEffect(() => { if (wanted) setTab(wanted); }, [selection]);
   const defs = [...defsFor(project).values()];
   const label = (id: string) => project.sections.find(s => s.sectionId === id)?.label ?? defs.find(d => d.id === id)?.label ?? id;
   if (!selection) {
@@ -34,6 +39,7 @@ export const Inspector: React.FC<{
       </aside>
     );
   }
+  if (selection.kind === 'free') return null;
   const s = project.sections.find(x => x.sectionId === (selection.kind === 'shot' ? selection.ref.sectionId : selection.sectionId))!;
   const def = defs.find(d => d.id === s.sectionId)!;
 
@@ -51,7 +57,13 @@ export const Inspector: React.FC<{
       : suggestions(project, r, 12);
     return (
       <aside className="inspector" data-testid="inspector-shot">
-        <h3>{label(s.sectionId)} · ช็อต {r.index + 1}</h3>
+        <h3>{label(s.sectionId)} · ช็อต {r.index + 1}{pl.freeze ? ' · ค้างภาพ' : ''}</h3>
+        <div className="tabs-row">
+          {([['base', 'ช็อต'], ['picture', 'ปรับภาพ'], ['speed', 'ความเร็ว/เสียง'], ['transition', 'ทรานซิชัน']] as [ShotTab, string][]).map(([k, l]) => (
+            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`tab-${k}`}>{l}</button>
+          ))}
+        </div>
+        {tab !== 'base' ? <ShotTools tab={tab} pl={pl} onPatch={patch => onPatch(r, patch)} onLookAll={onLookAll} /> : <>
         <div className="row">
           <img className="big" src={frameSrc(project.id, clip, pl.inSec + 0.4)} style={{ transform: pl.mirror ? 'scaleX(-1)' : undefined }} alt="" />
           <div className="col">
@@ -85,6 +97,7 @@ export const Inspector: React.FC<{
           })}
         </div>
         <Notes s={s} />
+        </>}
       </aside>
     );
   }
