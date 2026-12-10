@@ -1,0 +1,100 @@
+import { createHash } from 'node:crypto';
+import { mkdir, readdir, readFile, stat, writeFile, access } from 'node:fs/promises';
+import { platform } from 'node:os';
+import { extname, join } from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import type { Clip } from '../shared/types';
+import { mediaDir } from './paths';
+import { ffmpeg, probe } from './ffmpeg';
+
+const VIDEO = ['.mov', '.mp4', '.m4v'];
+const STILL = ['.jpg', '.jpeg', '.png', '.heic'];
+export const STILL_SEC = 1.5;
+
+const COVER = 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920';
+const HDR_TO_SDR = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv,format=yuv420p';
+const BT709 = ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'];
+
+export function classifyEntries(names: string[]): { videos: string[]; stills: string[]; ignored: string[] } {
+  const videos: string[] = [], stills: string[] = [], ignored: string[] = [];
+  for (const n of names) {
+    const ext = extname(n).toLowerCase();
+    if (n.startsWith('.')) ignored.push(n);
+    else if (VIDEO.includes(ext)) videos.push(n);
+    else if (STILL.includes(ext)) stills.push(n);
+    else ignored.push(n);
+  }
+  return { videos, stills, ignored };
+}
+
+const exists = (p: string) => access(p).then(() => true, () => false);
+
+async function importVideo(src: string, dir: string): Promise<Omit<Clip, 'id' | 'sourceName'>> {
+  const info = await probe(src);
+  const normalizedPath = join(dir, 'normalized.mp4');
+  const proxyPath = join(dir, 'proxy.mp4');
+  const thumbPath = join(dir, 'thumb.jpg');
+  const vf = [info.isHdr ? HDR_TO_SDR : 'format=yuv420p', COVER, 'fps=30', 'setsar=1'].join(',');
+  const audio = info.hasAudio ? ['-c:a', 'aac', '-b:a', '160k', '-ar', '48000'] : ['-an'];
+  await ffmpeg(['-i', src, '-vf', vf, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
+    ...BT709, ...audio, '-movflags', '+faststart', normalizedPath]);
+  await ffmpeg(['-i', normalizedPath, '-vf', 'scale=540:960', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '30',
+    '-g', '15', ...audio, '-movflags', '+faststart', proxyPath]);
+  const t = Math.min(0.5, info.durationSec / 2);
+  await ffmpeg(['-ss', String(t), '-i', normalizedPath, '-frames:v', '1', '-vf', 'scale=216:384', '-q:v', '4', thumbPath]);
+  const out = await probe(normalizedPath);
+  return { kind: 'video', durationSec: out.durationSec, width: 1080, height: 1920, normalizedPath, proxyPath, thumbPath };
+}
+
+async function importStill(src: string, dir: string): Promise<Omit<Clip, 'id' | 'sourceName'>> {
+  let input = src;
+  if (extname(src).toLowerCase() === '.heic' && platform() === 'darwin') {
+    input = join(dir, 'source.jpg');
+    await promisify(execFile)('sips', ['-s', 'format', 'jpeg', src, '--out', input]);
+  }
+  const normalizedPath = join(dir, 'normalized.jpg');
+  const thumbPath = join(dir, 'thumb.jpg');
+  await ffmpeg(['-i', input, '-frames:v', '1', '-vf', COVER, '-q:v', '2', normalizedPath]);
+  await ffmpeg(['-i', normalizedPath, '-frames:v', '1', '-vf', 'scale=216:384', '-q:v', '4', thumbPath]);
+  return { kind: 'still', durationSec: STILL_SEC, width: 1080, height: 1920, normalizedPath, proxyPath: normalizedPath, thumbPath };
+}
+
+async function importOne(projectId: string, folder: string, name: string, kind: 'video' | 'still'): Promise<Clip> {
+  const src = join(folder, name);
+  const s = await stat(src);
+  const id = createHash('sha1').update(`${src}|${s.size}|${s.mtimeMs}`).digest('hex').slice(0, 16);
+  const dir = join(mediaDir(projectId), id);
+  const meta = join(dir, 'clip.json');
+  if (await exists(meta)) {
+    const cached = JSON.parse(await readFile(meta, 'utf8')) as Clip;
+    if (await exists(cached.normalizedPath) && await exists(cached.proxyPath)) return cached;
+  }
+  await mkdir(dir, { recursive: true });
+  const body = kind === 'video' ? await importVideo(src, dir) : await importStill(src, dir);
+  const clip: Clip = { id, sourceName: name, ...body };
+  await writeFile(meta, JSON.stringify(clip, null, 2));
+  return clip;
+}
+
+export async function importFolder(
+  projectId: string, folder: string, onProgress?: (done: number, total: number) => void,
+): Promise<{ clips: Clip[]; ignored: string[] }> {
+  const entries = (await readdir(folder, { withFileTypes: true })).filter(e => e.isFile()).map(e => e.name).sort();
+  const { videos, stills, ignored } = classifyEntries(entries);
+  const jobs: [string, 'video' | 'still'][] = [...videos.map(v => [v, 'video'] as [string, 'video']), ...stills.map(s => [s, 'still'] as [string, 'still'])];
+  const clips: (Clip | null)[] = new Array(jobs.length).fill(null);
+  const failed: string[] = [];
+  let next = 0, done = 0;
+  const worker = async () => {
+    while (next < jobs.length) {
+      const i = next++;
+      const [name, kind] = jobs[i];
+      try { clips[i] = await importOne(projectId, folder, name, kind); }
+      catch { failed.push(name); }
+      onProgress?.(++done, jobs.length);
+    }
+  };
+  await Promise.all([worker(), worker()]);
+  return { clips: clips.filter((c): c is Clip => !!c), ignored: [...ignored, ...failed] };
+}
