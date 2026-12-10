@@ -1,0 +1,21 @@
+{
+  "name": "feem-studio",
+  "version": "0.1.0",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "dev": "tsx watch src/server/main.ts",
+    "build": "vite build",
+    "start": "tsx src/server/main.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^2.1.9"
+  },
+  "private": true,
+  "type": "module"
+}
