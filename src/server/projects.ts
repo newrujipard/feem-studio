@@ -3,11 +3,12 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { projectsDir } from './paths';
 import { DEFAULT_ACCENT, type Project, type ReviewType, type SectionState } from '../shared/types';
+import { sectionsFromTemplate } from '../shared/templates';
 
 const fileFor = (id: string) => join(projectsDir(), `${id}.json`);
 
 function sectionsFor(_type: ReviewType): SectionState[] {
-  return []; // wired to templateFor in Task 3
+  return sectionsFromTemplate(_type);
 }
 
 /** ISO timestamp strictly after `prev` (guards against same-millisecond saves). */

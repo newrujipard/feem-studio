@@ -19,6 +19,7 @@ describe('projects', () => {
     expect(q).toEqual(p);
     expect(q.audio).toEqual({ keepOriginal: true, volume: 0.3 });
     expect(q.style.accent).toBe('#F7B8CF');
+    expect(q.sections.map(s => s.sectionId)[1]).toBe('hook');
   });
   it('save bumps updatedAt', async () => {
     const p = await mod.createProject('a', 'food');
