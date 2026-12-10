@@ -25,7 +25,6 @@
     "@vitejs/plugin-react": "^4.7.0",
     "fontkit": "^3.0.0",
     "supertest": "^7.3.2",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^5.4.21",
     "vitest": "^2.1.9"
@@ -42,6 +41,7 @@
     "express": "^4.22.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "remotion": "^4.0.549"
+    "remotion": "^4.0.549",
+    "tsx": "^4.23.15"
   }
 }

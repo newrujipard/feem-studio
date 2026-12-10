@@ -69,3 +69,19 @@ describe('importer', () => {
     expect(again.clips.map(c => c.id).sort()).toEqual(result.clips.map(c => c.id).sort());
   });
 });
+
+describe('importer without zscale', () => {
+  it('still converts HDR to bt709 when ffmpeg lacks zscale', async () => {
+    process.env.FEEM_NO_ZSCALE = '1';
+    process.env.FEEM_STUDIO_ROOT = mkdtempSync(join(tmpdir(), 'fs-imp2-'));
+    try {
+      expect(await imp.hdrFilter()).not.toContain('zscale');
+      const r = await imp.importFolder('p2', folder);
+      const out = r.clips.find(c => c.sourceName === 'hdr.mov')!.normalizedPath;
+      expect(videoStream(out).color_transfer).toBe('bt709');
+      const l = meanLuma(out);
+      expect(l).toBeGreaterThan(40);
+      expect(l).toBeLessThan(200);
+    } finally { delete process.env.FEEM_NO_ZSCALE; }
+  }, 120000);
+});

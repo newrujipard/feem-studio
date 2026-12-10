@@ -39,3 +39,8 @@ export async function probe(path: string): Promise<ProbeResult> {
     hasAudio: (j.streams || []).some((s: any) => s.codec_type === 'audio'),
   };
 }
+
+/** Whether this ffmpeg build has a given filter (e.g. zscale needs libzimg). */
+export async function hasFilter(name: string): Promise<boolean> {
+  try { return new RegExp(`\\s${name}\\s`).test(await run(FFMPEG(), ['-hide_banner', '-filters'])); } catch { return false; }
+}

@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { Clip } from '../shared/types';
 import { mediaDir } from './paths';
-import { ffmpeg, probe } from './ffmpeg';
+import { ffmpeg, hasFilter, probe } from './ffmpeg';
 
 const VIDEO = ['.mov', '.mp4', '.m4v'];
 const STILL = ['.jpg', '.jpeg', '.png', '.heic'];
@@ -14,6 +14,15 @@ export const STILL_SEC = 1.5;
 
 const COVER = 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920';
 const HDR_TO_SDR = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv,format=yuv420p';
+/** Used when ffmpeg was built without zimg: matrix conversion only (no tone-mapping), slightly flatter but correct colours. */
+const HDR_FALLBACK = 'scale=in_color_matrix=bt2020:out_color_matrix=bt709:in_range=tv:out_range=tv,format=yuv420p';
+
+let zscale: Promise<boolean> | null = null;
+export async function hdrFilter(): Promise<string> {
+  if (process.env.FEEM_NO_ZSCALE) return HDR_FALLBACK;
+  zscale ??= hasFilter('zscale');
+  return (await zscale) ? HDR_TO_SDR : HDR_FALLBACK;
+}
 const BT709 = ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'];
 
 export function classifyEntries(names: string[]): { videos: string[]; stills: string[]; ignored: string[] } {
@@ -35,7 +44,7 @@ async function importVideo(src: string, dir: string): Promise<Omit<Clip, 'id' | 
   const normalizedPath = join(dir, 'normalized.mp4');
   const proxyPath = join(dir, 'proxy.mp4');
   const thumbPath = join(dir, 'thumb.jpg');
-  const vf = [info.isHdr ? HDR_TO_SDR : 'format=yuv420p', COVER, 'fps=30', 'setsar=1'].join(',');
+  const vf = [info.isHdr ? await hdrFilter() : 'format=yuv420p', COVER, 'fps=30', 'setsar=1'].join(',');
   const audio = info.hasAudio ? ['-c:a', 'aac', '-b:a', '160k', '-ar', '48000'] : ['-an'];
   await ffmpeg(['-i', src, '-vf', vf, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
     ...BT709, ...audio, '-movflags', '+faststart', normalizedPath]);

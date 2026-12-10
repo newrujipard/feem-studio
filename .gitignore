@@ -1,5 +1,5 @@
-node_modules
 .superpowers
 dist
-tests/out
+node_modules
 tests/fixtures/gen
+tests/out
