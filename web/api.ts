@@ -6,6 +6,7 @@ async function j<T>(res: Response): Promise<T> {
 }
 const send = (method: string, body?: unknown) => ({ method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
 
+export interface StripInfo { url: string; cols: number; count: number; tileW: number; tileH: number }
 export interface ImportStatus { total: number; finished: number; ignored: string[]; done?: boolean; error?: string }
 export type ProjectSummary = Pick<Project, 'id' | 'name' | 'reviewType' | 'updatedAt'>;
 export const api = {
@@ -18,10 +19,13 @@ export const api = {
   runningImport: (id: string) => fetch(`/api/projects/${id}/import`).then(r => j<{ jobId?: string }>(r)),
   importStatus: (jobId: string) => fetch(`/api/import/${jobId}`).then(r => j<ImportStatus>(r)),
   applyScript: (id: string, body: { text?: string; name?: string; base64?: string }) => fetch(`/api/projects/${id}/script`, send('POST', body)).then(r => j<Project>(r)),
+  strip: (id: string, clipId: string) => fetch(`/api/projects/${id}/clips/${clipId}/strip`).then(r => j<StripInfo>(r)),
+  addSegment: (id: string, clipId: string, inSec: number, outSec: number) => fetch(`/api/projects/${id}/clips/${clipId}/segments`, send('POST', { inSec, outSec })).then(r => j<Project>(r)),
   render: (id: string) => fetch(`/api/projects/${id}/render`, send('POST')).then(r => j<{ jobId: string }>(r)),
   reveal: (file: string) => fetch('/api/reveal', send('POST', { file })),
 };
 
 export const previewSrc = (projectId: string) => (c: Clip) => `/media/${projectId}/${c.id}/${c.kind === 'video' ? 'proxy.mp4' : 'normalized.jpg'}`;
 export const thumbSrc = (projectId: string, c: Clip) => `/media/${projectId}/${c.id}/thumb.jpg`;
+export const segThumbSrc = (projectId: string, c: Clip, thumbPath: string) => `/media/${projectId}/${c.id}/${thumbPath.split('/').pop()}`;
 export const TYPE_LABEL: Record<ReviewType, string> = { fashion: 'ลองชุด / ร้านเสื้อผ้า', clinic: 'คลินิก / บิวตี้', food: 'อาหาร / คาเฟ่', product: 'สินค้าแบรนด์ออนไลน์', lifestyle: 'ไลฟ์สไตล์ / Vlog' };

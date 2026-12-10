@@ -17,4 +17,13 @@ FF="ffmpeg -hide_banner -loglevel error -y"
 [ -f .DS_Store ] || printf '\0' > .DS_Store
 [ -f h264-4s.mp4 ] || ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=1080x1920:rate=30:duration=4" -f lavfi -i "sine=frequency=330:duration=4" \
   -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -shortest h264-4s.mp4
+mkdir -p multi
+if [ ! -f multi/multishot.mp4 ]; then
+  ffmpeg -hide_banner -loglevel error -y \
+    -f lavfi -i "testsrc2=size=1080x1920:rate=30:duration=2" \
+    -f lavfi -i "smptehdbars=size=1080x1920:rate=30:duration=2.5" \
+    -f lavfi -i "mandelbrot=size=1080x1920:rate=30" \
+    -filter_complex "[2]trim=duration=3,setpts=PTS-STARTPTS[m];[0][1][m]concat=n=3:v=1:a=0,format=yuv420p" \
+    -c:v libx264 -preset ultrafast multi/multishot.mp4
+fi
 echo "$OUT"

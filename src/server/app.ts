@@ -10,6 +10,8 @@ import { buildTimeline, FPS, MIN_SHOT_SEC } from '../shared/timeline';
 import { createProject, listProjects, loadProject, saveProject } from './projects';
 import { getImportJob, runningImport, startImport } from './importJobs';
 import { scriptFileToText } from './scriptFile';
+import { addManualSegment, filmstrip } from './shots';
+import { relative } from 'node:path';
 import { applyScript, parseScript } from '../shared/script';
 import { exportsDir, studioRoot } from './paths';
 import { getJob, startRender } from './render';
@@ -86,6 +88,28 @@ export function createApp() {
     if (!text.trim()) return res.status(400).json({ error: 'สคริปต์ว่าง' });
     const next = applyScript(p, parseScript(text), text);
     await saveProject(next);
+    res.json(await loadProject(p.id));
+  }));
+  app.get('/api/projects/:id/clips/:clipId/strip', wrap(async (req, res) => {
+    const p = await load(req.params.id, res);
+    if (!p) return;
+    const clip = p.clips.find(c => c.id === req.params.clipId);
+    if (!clip || clip.kind !== 'video') return res.status(404).json({ error: 'ไม่พบคลิป' });
+    const s = await filmstrip(p.id, clip);
+    const rel = relative(join(studioRoot(), 'Media'), s.path).split('\\').join('/');
+    res.json({ url: `/media/${rel}`, cols: s.cols, count: s.count, tileW: s.tileW, tileH: s.tileH });
+  }));
+  app.post('/api/projects/:id/clips/:clipId/segments', wrap(async (req, res) => {
+    const p = await load(req.params.id, res);
+    if (!p) return;
+    const clip = p.clips.find(c => c.id === req.params.clipId);
+    if (!clip || clip.kind !== 'video') return res.status(404).json({ error: 'ไม่พบคลิป' });
+    const inSec = Number(req.body?.inSec), outSec = Number(req.body?.outSec);
+    if (!(inSec >= 0 && outSec <= clip.durationSec + 0.05 && Math.round((outSec - inSec) * FPS) >= Math.round(MIN_SHOT_SEC * FPS)))
+      return res.status(400).json({ error: 'ช่วงช็อตไม่ถูกต้อง (อย่างน้อย 0.3 วิ)' });
+    const segments = await addManualSegment(clip, inSec, outSec);
+    const fresh = await loadProject(p.id);
+    await saveProject({ ...fresh, clips: fresh.clips.map(c => (c.id === clip.id ? { ...c, segments } : c)) });
     res.json(await loadProject(p.id));
   }));
   app.get('/api/projects/:id/import', (req, res) => {

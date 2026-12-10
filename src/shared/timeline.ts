@@ -45,10 +45,10 @@ export function buildTimeline(p: Project, srcFor: (c: Clip) => string): Timeline
       if (pl.outSec != null) frames = fr(pl.outSec - pl.inSec);
       else if (target) {
         frames = share(i);
-        if (c.kind === 'video') frames = Math.min(frames, Math.floor((c.durationSec - pl.inSec) * FPS));
+        if (c.kind === 'video') frames = Math.min(frames, Math.floor((Math.min(c.durationSec, pl.limitSec ?? Infinity) - pl.inSec) * FPS));
       } else {
         frames = def.clipLengthMaxSec ? fr(def.clipLengthMaxSec) : fr(perShot);
-        if (c.kind === 'video') frames = Math.min(frames, Math.floor((c.durationSec - pl.inSec) * FPS));
+        if (c.kind === 'video') frames = Math.min(frames, Math.floor((Math.min(c.durationSec, pl.limitSec ?? Infinity) - pl.inSec) * FPS));
       }
       frames = Math.max(1, frames);
       if (i > 0) addTransition(def.transitionBetween, cursor);

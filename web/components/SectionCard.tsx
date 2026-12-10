@@ -16,8 +16,8 @@ export const PRESET_LABEL: Record<string, string> = {
 
 export const SectionCard: React.FC<{
   project: Project; def: SectionDef; s: SectionState; label: string; selected: string | null;
-  onChange: (s: SectionState) => void; onSeek: () => void;
-}> = ({ project, def, s, label, selected, onChange, onSeek }) => {
+  onChange: (s: SectionState) => void; onSeek: () => void; onAddSelected: () => void;
+}> = ({ project, def, s, label, selected, onChange, onSeek, onAddSelected }) => {
   const { setNodeRef, isOver } = useDroppable({ id: `drop:${s.sectionId}` });
   const [open, setOpen] = useState<number | null>(null);
   const clips = new Map(project.clips.map(c => [c.id, c]));
@@ -74,7 +74,7 @@ export const SectionCard: React.FC<{
                 </div>
               );
             })}
-            {selected && <button className="add" onClick={() => onChange({ ...s, placements: [...s.placements, { clipId: selected, inSec: 0, outSec: null, mirror: false }] })}>+ ใส่ช็อตที่เลือก</button>}
+            {selected && <button className="add" onClick={onAddSelected}>+ ใส่ช็อตที่เลือก</button>}
           </div>
         </>
       )}

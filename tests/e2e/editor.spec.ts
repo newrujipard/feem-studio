@@ -59,3 +59,24 @@ test('applies a pasted script: look names, shot checklist, VO timing, caption', 
   await page.getByTestId('notes-look1').scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'tests/out/script.png' });
 });
+
+test('long clips split into shots; a hand-picked shot can be added on the filmstrip', async ({ page }) => {
+  await page.goto(`/?folder=${encodeURIComponent(join(FIXTURES, 'multi'))}`);
+  await page.getByPlaceholder('ชื่องาน').fill('แยกช็อต');
+  await page.getByRole('button', { name: /ลองชุด/ }).click();
+  await page.getByRole('button', { name: 'สร้าง' }).click();
+  await page.getByRole('button', { name: 'เลือกโฟลเดอร์ฟุตเทจ' }).click();
+  await expect(page.getByTestId('clip')).toHaveCount(1, { timeout: 60_000 });
+  await page.getByRole('button', { name: /✂ 3 ช็อต/ }).click();
+  await expect(page.getByTestId('segment')).toHaveCount(3);
+  await drag(page, page.getByTestId('segment').nth(1), page.getByTestId('drop-look1'));
+  await expect(page.getByTestId('drop-look1').getByTestId('placed')).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'ตัดช็อตเอง' }).click();
+  await expect(page.getByTestId('strip-tile')).toHaveCount(8);
+  await page.getByTestId('strip-tile').nth(5).click();
+  await page.getByTestId('strip-tile').nth(6).click();
+  await expect(page.getByText(/5\.0 – 7\.0 วิ/)).toBeVisible();
+  await page.getByRole('button', { name: 'เพิ่มเป็นช็อต' }).click();
+  await expect(page.getByRole('button', { name: /✂ 4 ช็อต/ })).toBeVisible();
+});

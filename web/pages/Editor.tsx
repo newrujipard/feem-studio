@@ -9,6 +9,7 @@ import { StructureBoard } from '../components/StructureBoard';
 import { PreviewPane } from '../components/PreviewPane';
 import { RenderButton } from '../components/RenderButton';
 import { ScriptPanel } from '../components/ScriptPanel';
+import { placementFor } from '../selection';
 
 export const Editor: React.FC<{ id: string }> = ({ id }) => {
   const [project, setProject] = useState<Project | null>(null);
@@ -46,12 +47,14 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
   const timeline = useMemo(() => (project ? buildTimeline(project, previewSrc(project.id)) : null), [project]);
   if (!project || !timeline) return <div className="loading">กำลังเปิด…</div>;
 
+  const addTo = (sectionId: string, key: string) => update(p => {
+    const pl = placementFor(p, key);
+    return pl ? { ...p, sections: p.sections.map(s => (s.sectionId === sectionId ? { ...s, enabled: true, placements: [...s.placements, pl] } : s)) } : p;
+  });
   const setSection = (s: SectionState) => update(p => ({ ...p, sections: p.sections.map(x => (x.sectionId === s.sectionId ? s : x)) }));
   const onDragEnd = (e: DragEndEvent) => {
-    const clipId = String(e.active.id).replace(/^clip:/, '');
     const sectionId = e.over ? String(e.over.id).replace(/^drop:/, '') : null;
-    if (!sectionId) return;
-    update(p => ({ ...p, sections: p.sections.map(s => (s.sectionId === sectionId ? { ...s, enabled: true, placements: [...s.placements, { clipId, inSec: 0, outSec: null, mirror: false }] } : s)) }));
+    if (sectionId) addTo(sectionId, String(e.active.id));
   };
   const seek = (sectionId: string) => {
     const o = timeline.overlays.find(x => x.sectionId === sectionId);
@@ -90,7 +93,7 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
       <DndContext sensors={sensors} onDragEnd={onDragEnd}>
         <div className="cols">
           <FootageBin project={project} selected={selected} onSelect={setSelected} onImported={p => { if (latest.current) latest.current = { ...latest.current, clips: p.clips }; setProject(prev => prev && { ...prev, clips: p.clips }); }} />
-          <StructureBoard project={project} selected={selected} onSection={setSection} onSeek={seek} />
+          <StructureBoard project={project} selected={selected} onSection={setSection} onSeek={seek} onAddSelected={id => selected && addTo(id, selected)} />
           <PreviewPane timeline={timeline} reviewType={project.reviewType} playerRef={playerRef}>
             <RenderButton projectId={project.id} disabled={timeline.durationInFrames === 0} beforeRender={flush} />
           </PreviewPane>

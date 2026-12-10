@@ -6,9 +6,15 @@ export interface Clip {
   normalizedPath: string; proxyPath: string; thumbPath: string;
   /** shown on the clip tile, e.g. HDR converted without tone-mapping */
   warning?: string;
+  /** shots found inside a long clip (scene cuts at import, or picked by hand on the filmstrip) */
+  segments?: Segment[];
 }
 
-export interface Placement { clipId: string; inSec: number; outSec: number | null; mirror: boolean }
+export interface Segment { inSec: number; outSec: number; thumbPath: string; manual?: boolean }
+
+export interface Placement { clipId: string; inSec: number; outSec: number | null; mirror: boolean;
+  /** when placed from a segment: the shot may not run past this second of the clip */
+  limitSec?: number }
 
 export interface SectionNotes { shots: string[]; vo: string; visual: string[] }
 

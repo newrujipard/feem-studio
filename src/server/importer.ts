@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import type { Clip } from '../shared/types';
 import { mediaDir } from './paths';
 import { ffmpeg, hasEncoder, hasFilter, probe } from './ffmpeg';
+import { splitClip } from './shots';
 
 const VIDEO = ['.mov', '.mp4', '.m4v'];
 const STILL = ['.jpg', '.jpeg', '.png', '.heic'];
@@ -67,8 +68,9 @@ async function importVideo(src: string, dir: string): Promise<Omit<Clip, 'id' | 
   const t = Math.min(0.5, info.durationSec / 2);
   await ffmpeg(['-ss', String(t), '-i', normalizedPath, '-frames:v', '1', '-vf', 'scale=216:384', '-q:v', '4', thumbPath]);
   const out = await probe(normalizedPath);
+  const segments = await splitClip(dir, proxyPath, out.durationSec);
   const warning = hdr === HDR_FALLBACK ? 'HDR: แปลงสีแบบพื้นฐาน (ffmpeg ไม่มี zscale) สีอาจซีด — ติดตั้ง ffmpeg-full' : undefined;
-  return { kind: 'video', durationSec: out.durationSec, width: 1080, height: 1920, normalizedPath, proxyPath, thumbPath, ...(warning ? { warning } : {}) };
+  return { kind: 'video', durationSec: out.durationSec, width: 1080, height: 1920, normalizedPath, proxyPath, thumbPath, ...(warning ? { warning } : {}), ...(segments ? { segments } : {}) };
 }
 
 async function importStill(src: string, dir: string): Promise<Omit<Clip, 'id' | 'sourceName'>> {

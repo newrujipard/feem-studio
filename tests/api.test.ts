@@ -57,6 +57,23 @@ describe('api', () => {
     await request(app).post(`/api/projects/${c.id}/script`).send({ name: 'x.pdf', base64: 'eA==' }).expect(400);
   });
 
+  it('serves a filmstrip and adds a hand-picked shot to a clip', async () => {
+    const c = (await request(app).post('/api/projects').send({ name: 'strip', reviewType: 'fashion' })).body;
+    await importAndWait(c.id, join(folder, 'multi'));
+    const clip = (await request(app).get(`/api/projects/${c.id}`)).body.clips[0];
+    expect(clip.segments).toHaveLength(3);
+    const strip = (await request(app).get(`/api/projects/${c.id}/clips/${clip.id}/strip`).expect(200)).body;
+    expect(strip).toMatchObject({ cols: 10, count: 8 });
+    await request(app).get(strip.url).expect(200);
+    const p = (await request(app).post(`/api/projects/${c.id}/clips/${clip.id}/segments`).send({ inSec: 5, outSec: 6.5 }).expect(200)).body;
+    const segs = p.clips[0].segments;
+    expect(segs).toHaveLength(4);
+    expect(segs.find((x: any) => x.manual)).toMatchObject({ inSec: 5, outSec: 6.5 });
+    await request(app).get(`/media/${c.id}/${clip.id}/${segs.find((x: any) => x.manual).thumbPath.split('/').pop()}`).expect(200);
+    await request(app).post(`/api/projects/${c.id}/clips/${clip.id}/segments`).send({ inSec: 5, outSec: 5.1 }).expect(400);
+    await request(app).post(`/api/projects/${c.id}/clips/nope/segments`).send({ inSec: 1, outSec: 2 }).expect(404);
+  }, 120000);
+
   it('rejects bad reviewType', async () => {
     await request(app).post('/api/projects').send({ name: 'x', reviewType: 'cars' }).expect(400);
   });

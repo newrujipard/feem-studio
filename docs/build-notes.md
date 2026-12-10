@@ -52,3 +52,4 @@
 - Ruling: ลุคของ product ช็อตละ 1 วิ (ฟีมสับเร็วในคลิปเสื้อ), ป้ายลุคแบบ "LOOK N + With …" เป็นค่าเริ่มต้น แต่เปลี่ยนเป็นป้าย Look แบบเดิมได้
 - Preset ใหม่: productTitle, caption, lookWith, neonFrame, buyChannels · ทรานซิชันใหม่: heartWipe, pipCursor
 - ยังไม่ได้ทดสอบกับฟุตเทจดิบของคลิปเสื้อ (ยังไม่มีไฟล์ดิบ)
+- Ruling (รอบ 3): e2e 'makes a fashion reel' ล้มอีก 1 ครั้งตอนรันทั้งชุด (ช่องแบรนด์ว่าง) แต่รันซ้ำผ่าน 4/4 — ยังหาสาเหตุไม่เจอ
