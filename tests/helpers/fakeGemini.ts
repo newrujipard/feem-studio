@@ -2,9 +2,11 @@ import express from 'express';
 import type { AddressInfo } from 'node:net';
 
 /** A stand-in for the Gemini API (files upload + generateContent) that records what it was asked. */
-export async function fakeGemini(opts: { describe?: (n: number) => unknown; match?: (prompt: string) => unknown; rateLimitFirst?: boolean } = {}, listenPort = 0) {
+export async function fakeGemini(opts: { describe?: (n: number) => unknown; match?: (prompt: string) => unknown; rateLimitFirst?: boolean; dropChunk?: number } = {}, listenPort = 0) {
   const app = express();
-  const log = { uploads: 0, bytes: 0, generate: [] as { model: string; prompt: string; withFile: boolean }[], deleted: 0, polls: 0 };
+  const log = { uploads: 0, bytes: 0, chunks: 0, offsets: [] as number[], generate: [] as { model: string; prompt: string; withFile: boolean }[], deleted: 0, polls: 0, modelLists: 0 };
+  const received = new Map<string, number>();
+  let dropped = 0;
   let limited = !opts.rateLimitFirst;
   let files = 0;
   const state = new Map<string, number>();
@@ -15,10 +17,21 @@ export async function fakeGemini(opts: { describe?: (n: number) => unknown; matc
     res.setHeader('x-goog-upload-url', `http://127.0.0.1:${port}/upload-session/${++files}`).json({});
   });
   app.post('/upload-session/:n', express.raw({ type: '*/*', limit: '500mb' }), (req, res) => {
-    log.uploads++; log.bytes += (req.body as Buffer).length;
+    // a flaky network: kill the connection on the given chunk once
+    if (opts.dropChunk !== undefined && log.chunks === opts.dropChunk && dropped++ === 0) { req.socket.destroy(); return; }
+    const have = received.get(req.params.n) ?? 0;
+    if (req.header('x-goog-upload-command') === 'query') return res.setHeader('x-goog-upload-size-received', String(have)).setHeader('x-goog-upload-status', 'active').json({});
+    const offset = Number(req.header('x-goog-upload-offset'));
+    if (offset !== have) return res.status(400).json({ error: { message: `bad offset ${offset}, have ${have}` } });
+    const body = req.body as Buffer;
+    received.set(req.params.n, have + body.length);
+    log.chunks++; log.offsets.push(offset); log.bytes += body.length;
+    if (!/finalize/.test(req.header('x-goog-upload-command') ?? '')) return res.setHeader('x-goog-upload-status', 'active').json({});
+    log.uploads++;
     const name = `files/f${req.params.n}`; state.set(name, 0);
-    res.json({ file: { name, uri: `https://fake/${name}`, mimeType: req.header('content-type'), state: 'PROCESSING' } });
+    res.setHeader('x-goog-upload-status', 'final').json({ file: { name, uri: `https://fake/${name}`, mimeType: req.header('content-type'), state: 'PROCESSING' } });
   });
+  app.get('/v1beta/models', (req, res) => { if (!keyOk(req)) return bad(res); log.modelLists++; res.json({ models: [{ name: 'models/gemini-3.8-flash' }, { name: 'models/gemini-3.5-flash-lite' }] }); });
   app.get('/v1beta/files/:id', (req, res) => {
     if (!keyOk(req)) return bad(res);
     const name = `files/${req.params.id}`; const n = (state.get(name) ?? 0) + 1; state.set(name, n); log.polls++;

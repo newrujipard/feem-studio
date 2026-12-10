@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises';
+import { open, stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
@@ -31,7 +31,9 @@ function retryDelayMs(body: any): number | null {
 
 /** Minimal Gemini API client: Files API upload, JSON generation with retries on the free tier's rate limits. */
 export class Gemini {
-  constructor(private key: string, readonly model: string, private base = process.env.GEMINI_BASE_URL || BASE, private pollMs = 2000) {}
+  constructor(private key: string, readonly model: string, private base = process.env.GEMINI_BASE_URL || BASE, private pollMs = 2000,
+    /** upload piece size: a multiple of 256 KB (Gemini's rule); small pieces survive slow or flaky connections */
+    private chunkBytes = 8 * 1024 * 1024) {}
 
   private headers(extra: Record<string, string> = {}) { return { 'x-goog-api-key': this.key, ...extra }; }
 
@@ -40,7 +42,9 @@ export class Gemini {
       let res: Response;
       try { res = await fetch(url, init); }
       catch (e: any) {
-        if (i + 1 >= tries) throw new GeminiError(`ต่อ Gemini ไม่ได้ (${e?.message ?? e}) — เช็กอินเทอร์เน็ต`);
+        const why = e?.cause?.code || e?.cause?.message || e?.message || String(e);
+        console.error(`[gemini] ${init.method ?? 'GET'} ${url.split('?')[0]} failed:`, why, e?.cause ?? '');
+        if (i + 1 >= tries) throw new GeminiError(`ต่อ Gemini ไม่ได้ (${why}) — เช็กอินเทอร์เน็ต แล้วลองกด "ทดสอบการเชื่อมต่อ" ในตั้งค่า`);
         await sleep(Math.min(30_000, this.pollMs * 2 ** i)); continue;
       }
       const body = await res.json().catch(() => ({}));
@@ -63,11 +67,7 @@ export class Gemini {
     });
     const session = res.headers.get('x-goog-upload-url');
     if (!session) throw new GeminiError('Gemini ไม่ให้ที่อัปโหลดไฟล์');
-    const { body } = await this.call(session, {
-      method: 'POST',
-      headers: { 'Content-Length': String(size), 'Content-Type': mimeType, 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' },
-      body: await readFile(path),
-    }, 3);
+    const body = await this.sendPieces(session, path, size, mimeType);
     let file = body.file;
     for (let i = 0; file?.state === 'PROCESSING'; i++) {
       if (i > 300) throw new GeminiError('Gemini ประมวลผลวิดีโอนานเกินไป');
@@ -76,6 +76,44 @@ export class Gemini {
     }
     if (file?.state === 'FAILED' || !file?.uri) throw new GeminiError('Gemini อ่านวิดีโอนี้ไม่ได้');
     return { name: file.name, uri: file.uri, mimeType };
+  }
+
+  /** Sends the file piece by piece; after a failed piece, asks Gemini how much arrived and goes on from there. */
+  private async sendPieces(session: string, path: string, size: number, mimeType: string): Promise<any> {
+    const fh = await open(path, 'r');
+    try {
+      let offset = 0, failures = 0;
+      for (;;) {
+        const len = Math.min(this.chunkBytes, size - offset);
+        const last = offset + len >= size;
+        const buf = Buffer.alloc(len);
+        await fh.read(buf, 0, len, offset);
+        try {
+          const res = await fetch(session, { method: 'POST', body: buf,
+            headers: { 'Content-Type': mimeType, 'X-Goog-Upload-Offset': String(offset), 'X-Goog-Upload-Command': last ? 'upload, finalize' : 'upload' } });
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok) throw explain(res.status, body);
+          if (last) return body;
+          offset += len; failures = 0;
+        } catch (e: any) {
+          if (e instanceof GeminiError) throw e;
+          const why = e?.cause?.code || e?.message;
+          console.error(`[gemini] upload piece at ${offset} failed:`, why);
+          if (++failures > 5) throw new GeminiError(`อัปโหลดคลิปไป Gemini ไม่สำเร็จ (${why}) — เน็ตอาจช้าหรือหลุด ลองใหม่อีกครั้ง`);
+          await sleep(Math.min(30_000, this.pollMs * 2 ** failures));
+          const q = await fetch(session, { method: 'POST', headers: { 'X-Goog-Upload-Command': 'query' } }).catch(() => null);
+          const got = Number(q?.headers.get('x-goog-upload-size-received'));
+          if (Number.isFinite(got) && got >= 0 && got <= size) offset = got;
+        }
+      }
+    } finally { await fh.close(); }
+  }
+
+  /** Connection test: is Gemini reachable with this key, and does it offer the chosen model? */
+  async check(): Promise<{ ok: true; modelFound: boolean }> {
+    const { body } = await this.call(`${this.base}/v1beta/models?pageSize=1000`, { headers: this.headers() }, 2);
+    const names: string[] = (body?.models ?? []).map((m: any) => String(m.name).replace(/^models\//, ''));
+    return { ok: true, modelFound: names.includes(this.model) };
   }
 
   async remove(f: UploadedFile): Promise<void> {

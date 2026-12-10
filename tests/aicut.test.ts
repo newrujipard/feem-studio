@@ -47,6 +47,9 @@ describe('settings', () => {
     expect(JSON.parse(readFileSync(join(root, 'settings.json'), 'utf8')).geminiKey).toBe('good-key');
     await request(app).put('/api/settings').send({ geminiModel: 'not-a-model' }).expect(400);
   });
+  it('tests the connection with the saved key and says if the chosen model is there', async () => {
+    expect((await request(app).post('/api/settings/test').expect(200)).body).toEqual({ ok: true, modelFound: true });
+  });
 });
 
 describe('AI autocut (Gemini watches the footage)', () => {

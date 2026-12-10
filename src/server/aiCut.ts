@@ -73,9 +73,14 @@ export function startAiCut(projectId: string, replace: boolean, settings: Settin
     const todo = p.clips.filter(c => c.vision?.model !== model);
     job.stage = 'look'; job.total = todo.length;
     try {
+      let failedInARow = 0;
       for (const c of todo) {
-        try { await remember(projectId, c.id, await look(g, c)); }
-        catch (e) { if (e instanceof GeminiError && /API key|โควตา/.test(e.message)) throw e; /* one unreadable clip: skip it */ }
+        try { await remember(projectId, c.id, await look(g, c)); failedInARow = 0; }
+        catch (e) {
+          console.error(`[ai] clip ${c.sourceName}:`, e);
+          // wrong key / no quota / no connection twice in a row: stop instead of failing every clip slowly
+          if (e instanceof GeminiError && (/API key|โควตา/.test(e.message) || ++failedInARow >= 2)) throw e;
+        }
         job.done++;
       }
       p = await loadProject(projectId);

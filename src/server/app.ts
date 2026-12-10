@@ -13,7 +13,7 @@ import { scriptFileToText } from './scriptFile';
 import { addManualSegment, filmstrip, frameAt } from './shots';
 import { ensureCandidates, getAiJob, startAiCut, startOver } from './aiCut';
 import { loadSettings, publicSettings, saveSettings } from './settings';
-import { GEMINI_MODELS } from './gemini';
+import { DEFAULT_GEMINI_MODEL, Gemini, GeminiError, GEMINI_MODELS } from './gemini';
 import { addFont, FontError, listFonts, removeFont } from './fonts';
 import { autocut } from '../shared/autocut';
 import { relative } from 'node:path';
@@ -175,6 +175,12 @@ export function createApp() {
   app.delete('/api/fonts/:file', wrap(async (req, res) => {
     try { await removeFont(req.params.file); res.json({ ok: true }); }
     catch (e: any) { if (e instanceof FontError) return res.status(400).json({ error: e.message }); if (e?.code === 'ENOENT') return res.status(404).end(); throw e; }
+  }));
+  app.post('/api/settings/test', wrap(async (_req, res) => {
+    const s = await loadSettings();
+    if (!s.geminiKey) return res.status(400).json({ error: 'ยังไม่ได้ใส่ key' });
+    try { res.json(await new Gemini(s.geminiKey, s.geminiModel ?? DEFAULT_GEMINI_MODEL).check()); }
+    catch (e: any) { res.status(400).json({ error: e instanceof GeminiError ? e.message : String(e?.message ?? e) }); }
   }));
   app.get('/api/settings', wrap(async (_req, res) => { res.json(publicSettings(await loadSettings())); }));
   app.put('/api/settings', wrap(async (req, res) => {

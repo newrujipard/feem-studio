@@ -31,7 +31,12 @@ export const AiSettings: React.FC = () => {
           {s.models.map(m => <option key={m} value={m}>{m}</option>)}
         </select>
       </label>
-      {msg && <span className="small">{msg}</span>}
+      {s.hasGeminiKey && <button className="secondary" data-testid="test-gemini" onClick={async () => {
+        setMsg('กำลังทดสอบ…');
+        try { const r = await api.testGemini(); setMsg(r.modelFound ? '✅ ต่อ Gemini ได้ พร้อมใช้' : '⚠ ต่อได้ แต่ key นี้ไม่มีรุ่นที่เลือก — ลองเปลี่ยนรุ่น'); }
+        catch (e: any) { setMsg(`❌ ${e.message}`); }
+      }}>ทดสอบการเชื่อมต่อ</button>}
+      {msg && <span className="small" data-testid="ai-msg">{msg}</span>}
       {ver && <span className="muted small" data-testid="version">เวอร์ชัน {ver}</span>}
     </div>
   );
