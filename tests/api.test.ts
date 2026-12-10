@@ -42,6 +42,21 @@ describe('api', () => {
     }
   });
 
+  it('applies a script sent as a file or as pasted text', async () => {
+    const c = (await request(app).post('/api/projects').send({ name: 'script', reviewType: 'fashion' })).body;
+    const base64 = require('node:fs').readFileSync(join(__dirname, 'fixtures/scripts/deardarling.textClipping')).toString('base64');
+    const r = await request(app).post(`/api/projects/${c.id}/script`).send({ name: 'scriptCutevery.textClipping', base64 }).expect(200);
+    const look1 = r.body.sections.find((s: any) => s.sectionId === 'look1');
+    expect(look1.fields.brand).toBe('Shenzhen Top');
+    expect(look1.notes.shots).toHaveLength(2);
+    expect(r.body.script.caption).toMatch(/ตรุษจีน/);
+    const again = (await request(app).get(`/api/projects/${c.id}`)).body;
+    expect(again.sections.find((s: any) => s.sectionId === 'look2').fields.brand).toBe('Wuhan Pleated Maxi Skirt');
+    const t = await request(app).post(`/api/projects/${c.id}/script`).send({ text: 'LOOK 1 - OLV\nVO\nสวย' }).expect(200);
+    expect(t.body.sections.find((s: any) => s.sectionId === 'look1').fields.brand).toBe('OLV');
+    await request(app).post(`/api/projects/${c.id}/script`).send({ name: 'x.pdf', base64: 'eA==' }).expect(400);
+  });
+
   it('rejects bad reviewType', async () => {
     await request(app).post('/api/projects').send({ name: 'x', reviewType: 'cars' }).expect(400);
   });

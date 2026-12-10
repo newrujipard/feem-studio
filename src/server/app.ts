@@ -9,6 +9,8 @@ import { REVIEW_TYPES, templateFor } from '../shared/templates';
 import { buildTimeline, FPS, MIN_SHOT_SEC } from '../shared/timeline';
 import { createProject, listProjects, loadProject, saveProject } from './projects';
 import { getImportJob, runningImport, startImport } from './importJobs';
+import { scriptFileToText } from './scriptFile';
+import { applyScript, parseScript } from '../shared/script';
 import { exportsDir, studioRoot } from './paths';
 import { getJob, startRender } from './render';
 
@@ -45,7 +47,7 @@ export function createApp() {
     if (!['127.0.0.1', 'localhost'].includes(host)) return res.status(403).end();
     next();
   });
-  app.use(express.json({ limit: '5mb' }));
+  app.use(express.json({ limit: '25mb' }));
 
   app.get('/api/projects', wrap(async (_req, res) => { res.json(await listProjects()); }));
   app.post('/api/projects', wrap(async (req, res) => {
@@ -71,6 +73,20 @@ export function createApp() {
     if (typeof folder !== 'string' || !existsSync(folder)) return res.status(400).json({ error: 'ไม่พบโฟลเดอร์' });
     const job = await startImport(p.id, folder);
     res.status(202).json({ jobId: job.id });
+  }));
+  app.post('/api/projects/:id/script', wrap(async (req, res) => {
+    const p = await load(req.params.id, res);
+    if (!p) return;
+    let text: string;
+    try {
+      text = typeof req.body?.base64 === 'string'
+        ? await scriptFileToText(String(req.body.name ?? ''), Buffer.from(req.body.base64, 'base64'))
+        : String(req.body?.text ?? '');
+    } catch (e: any) { return res.status(400).json({ error: String(e?.message ?? e) }); }
+    if (!text.trim()) return res.status(400).json({ error: 'สคริปต์ว่าง' });
+    const next = applyScript(p, parseScript(text), text);
+    await saveProject(next);
+    res.json(await loadProject(p.id));
   }));
   app.get('/api/projects/:id/import', (req, res) => {
     const job = runningImport(req.params.id);

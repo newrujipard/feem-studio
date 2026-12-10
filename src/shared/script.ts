@@ -18,7 +18,10 @@ function productName(rest: string): string {
   if (caps.length === 0) return words.join(' ');
   let end = words.length;
   while (end > 0 && words[end - 1] !== words[end - 1].toUpperCase()) end--;
-  return words.slice(0, end).map(w => (/^[A-Z&'.-]+$/.test(w) && w.length > 1 ? w[0] + w.slice(1).toLowerCase() : w)).join(' ');
+  const name = words.slice(0, end);
+  // a lone short all-caps word is a brand acronym (OLV, TQFL): keep it as written
+  if (name.length === 1 && name[0].length <= 4) return name[0];
+  return name.map(w => (/^[A-Z&'.-]+$/.test(w) && w.length > 1 ? w[0] + w.slice(1).toLowerCase() : w)).join(' ');
 }
 
 const emptyPart = (): ScriptPart => ({ vo: '', visual: [], shots: [] });
