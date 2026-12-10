@@ -7,10 +7,11 @@ const ClipTile: React.FC<{ p: Project; c: Clip; selected: boolean; onSelect: () 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `clip:${c.id}` });
   return (
     <div ref={setNodeRef} {...listeners} {...attributes} data-testid="clip" className={`clip ${selected ? 'sel' : ''} ${isDragging ? 'dragging' : ''}`}
-      onClick={onSelect} title={c.sourceName}>
+      onClick={onSelect} title={c.warning ? `${c.sourceName}\n${c.warning}` : c.sourceName}>
       <img src={thumbSrc(p.id, c)} alt="" draggable={false} />
       <span className="dur">{c.kind === 'still' ? '📷' : `${c.durationSec.toFixed(1)}s`}</span>
       <span className="nm">{c.sourceName}</span>
+      {c.warning && <span className="warnbadge" title={c.warning}>⚠</span>}
     </div>
   );
 };

@@ -14,7 +14,7 @@ export const STILL_SEC = 1.5;
 
 const COVER = 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920';
 const HDR_TO_SDR = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv,format=yuv420p';
-/** Used when ffmpeg was built without zimg: matrix conversion only (no tone-mapping), slightly flatter but correct colours. */
+/** Last resort when ffmpeg lacks zimg: matrix conversion only. No tone-mapping or gamut mapping, so HLG clips look flat/desaturated; such clips carry a warning. */
 const HDR_FALLBACK = 'scale=in_color_matrix=bt2020:out_color_matrix=bt709:in_range=tv:out_range=tv,format=yuv420p';
 
 let zscale: Promise<boolean> | null = null;
@@ -57,7 +57,8 @@ async function importVideo(src: string, dir: string): Promise<Omit<Clip, 'id' | 
   const normalizedPath = join(dir, 'normalized.mp4');
   const proxyPath = join(dir, 'proxy.mp4');
   const thumbPath = join(dir, 'thumb.jpg');
-  const vf = [info.isHdr ? await hdrFilter() : 'format=yuv420p', COVER, 'fps=30', 'setsar=1'].join(',');
+  const hdr = info.isHdr ? await hdrFilter() : null;
+  const vf = [hdr ?? 'format=yuv420p', COVER, 'fps=30', 'setsar=1'].join(',');
   const audio = info.hasAudio ? ['-c:a', 'aac', '-b:a', '160k', '-ar', '48000'] : ['-an'];
   await ffmpeg(['-i', src, '-vf', vf, ...(await videoEncoder('master')), '-pix_fmt', 'yuv420p',
     ...BT709, ...audio, '-movflags', '+faststart', normalizedPath]);
@@ -66,7 +67,8 @@ async function importVideo(src: string, dir: string): Promise<Omit<Clip, 'id' | 
   const t = Math.min(0.5, info.durationSec / 2);
   await ffmpeg(['-ss', String(t), '-i', normalizedPath, '-frames:v', '1', '-vf', 'scale=216:384', '-q:v', '4', thumbPath]);
   const out = await probe(normalizedPath);
-  return { kind: 'video', durationSec: out.durationSec, width: 1080, height: 1920, normalizedPath, proxyPath, thumbPath };
+  const warning = hdr === HDR_FALLBACK ? 'HDR: แปลงสีแบบพื้นฐาน (ffmpeg ไม่มี zscale) สีอาจซีด — ติดตั้ง ffmpeg-full' : undefined;
+  return { kind: 'video', durationSec: out.durationSec, width: 1080, height: 1920, normalizedPath, proxyPath, thumbPath, ...(warning ? { warning } : {}) };
 }
 
 async function importStill(src: string, dir: string): Promise<Omit<Clip, 'id' | 'sourceName'>> {

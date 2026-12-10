@@ -11,9 +11,18 @@ describe('installer', () => {
     sh('shellcheck', ['install/install.sh', 'install/Feem Studio.command', 'scripts/package.sh', 'tests/fixtures/make-fixtures.sh']);
   });
   it('install.sh --dry-run lists the steps', () => {
-    const out = sh('bash', ['install/install.sh', '--dry-run'], { FEEM_FORCE_PLATFORM: 'Darwin' });
-    for (const step of ['brew install node@22 ffmpeg', 'npm ci --omit=dev', 'ensureBrowser', 'Feem Studio.command', 'Projects', 'Exports'])
+    const out = sh('bash', ['install/install.sh', '--dry-run'], { FEEM_FORCE_PLATFORM: 'Darwin', FEEM_WEB_DIR: join(ROOT, 'web') });
+    for (const step of ['brew install node@22 ffmpeg-full', 'zscale', 'xattr -dr com.apple.quarantine', 'npm ci --omit=dev', 'ensureBrowser', 'Feem Studio.command', 'Projects', 'Exports'])
       expect(out).toContain(step);
+  });
+  it('launcher points the app at ffmpeg-full', () => {
+    const cmd = require('node:fs').readFileSync(join(ROOT, 'install', 'Feem Studio.command'), 'utf8');
+    expect(cmd).toContain('brew --prefix ffmpeg-full');
+    expect(cmd).toContain('FFMPEG_PATH');
+    expect(cmd).toContain('FFPROBE_PATH');
+  });
+  it('refuses to install without a built web UI', () => {
+    expect(() => sh('bash', ['install/install.sh', '--dry-run'], { FEEM_FORCE_PLATFORM: 'Darwin', FEEM_WEB_DIR: '/nonexistent' })).toThrow();
   });
   it('refuses to run on non-mac without dry-run', () => {
     expect(() => sh('bash', ['install/install.sh'], { FEEM_FORCE_PLATFORM: 'Linux' })).toThrow();

@@ -10,6 +10,10 @@ for b in /opt/homebrew/bin/brew /usr/local/bin/brew; do
 done
 NODE_PREFIX="$(brew --prefix node@22 2>/dev/null)"
 [ -n "$NODE_PREFIX" ] && export PATH="$NODE_PREFIX/bin:$PATH"
+FF_PREFIX="$(brew --prefix ffmpeg-full 2>/dev/null)"
+if [ -n "$FF_PREFIX" ] && [ -x "$FF_PREFIX/bin/ffmpeg" ]; then
+  export FFMPEG_PATH="$FF_PREFIX/bin/ffmpeg" FFPROBE_PATH="$FF_PREFIX/bin/ffprobe"
+fi
 
 if ! curl -fs "$URL/api/projects" >/dev/null 2>&1; then
   mkdir -p "$DATA"

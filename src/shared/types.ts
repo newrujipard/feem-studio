@@ -4,6 +4,8 @@ export interface Clip {
   id: string; sourceName: string; kind: 'video' | 'still';
   durationSec: number; width: number; height: number;
   normalizedPath: string; proxyPath: string; thumbPath: string;
+  /** shown on the clip tile, e.g. HDR converted without tone-mapping */
+  warning?: string;
 }
 
 export interface Placement { clipId: string; inSec: number; outSec: number | null; mirror: boolean }

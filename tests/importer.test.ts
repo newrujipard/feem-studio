@@ -82,6 +82,8 @@ describe('importer without zscale', () => {
       const l = meanLuma(out);
       expect(l).toBeGreaterThan(40);
       expect(l).toBeLessThan(200);
+      expect(r.clips.find(c => c.sourceName === 'hdr.mov')!.warning).toMatch(/HDR/);
+      expect(r.clips.find(c => c.sourceName === 'landscape.mp4')!.warning).toBeUndefined();
     } finally { delete process.env.FEEM_NO_ZSCALE; }
   }, 120000);
 });
