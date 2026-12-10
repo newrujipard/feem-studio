@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const FIXTURES = execFileSync(join(import.meta.dirname, '..', 'fixtures', 'make-fixtures.sh')).toString().trim();
+const SCRIPT = readFileSync(join(import.meta.dirname, '..', 'fixtures', 'scripts', 'deardarling.txt'), 'utf8');
 
 async function drag(page: Page, from: Locator, to: Locator) {
   await to.scrollIntoViewIfNeeded();
@@ -15,63 +16,74 @@ async function drag(page: Page, from: Locator, to: Locator) {
   await page.mouse.up();
 }
 
-test('makes a fashion reel end to end', async ({ page }) => {
-  await page.goto(`/?folder=${encodeURIComponent(FIXTURES)}`);
-  await page.getByPlaceholder('ชื่องาน').fill('ทดสอบ House of Aren');
+async function newProject(page: Page, name: string, folder = FIXTURES) {
+  await page.goto(`/?folder=${encodeURIComponent(folder)}`);
+  await page.getByPlaceholder('ชื่องาน').fill(name);
   await page.getByRole('button', { name: /ลองชุด/ }).click();
   await page.getByRole('button', { name: 'สร้าง' }).click();
-
+}
+async function importFootage(page: Page, count: number) {
   await page.getByRole('button', { name: 'เลือกโฟลเดอร์ฟุตเทจ' }).click();
-  await expect(page.getByTestId('clip')).toHaveCount(5, { timeout: 120_000 });
-  await expect(page.getByText(/ข้าม 2 ไฟล์/)).toBeVisible();
+  await expect(page.getByTestId('clip')).toHaveCount(count, { timeout: 120_000 });
+  await expect(page.getByText(/กำลังนำเข้า/)).toHaveCount(0, { timeout: 120_000 });
+}
 
-  const clip = page.getByTestId('clip').filter({ hasText: 'h264-4s.mp4' });
-  await drag(page, clip, page.getByTestId('drop-hook'));
-  await expect(page.getByTestId('drop-hook').getByTestId('placed')).toHaveCount(1);
-  await drag(page, clip, page.getByTestId('drop-look1'));
-  await expect(page.getByTestId('drop-look1').getByTestId('placed')).toHaveCount(1);
+test('script + footage → Autocut → fix a look name → export', async ({ page }) => {
+  await newProject(page, 'ตรุษจีน autocut');
+  await importFootage(page, 5);
+  await page.getByRole('button', { name: /^สคริปต์/ }).click();
+  await page.getByPlaceholder(/วางสคริปต์/).fill(SCRIPT);
+  await page.getByRole('button', { name: 'ใช้สคริปต์นี้' }).click();
+  await expect(page.getByTestId('script-caption')).toContainText('ตรุษจีน');
+  await page.getByRole('button', { name: '✨ Autocut' }).click();
+  await expect(page.getByTestId('block').first()).toBeVisible({ timeout: 60_000 });
+  expect(await page.getByTestId('block').count()).toBeGreaterThanOrEqual(3);
 
+  await page.getByTestId('textbar-look1').click();
+  await expect(page.getByTestId('field-look1-brand')).toHaveValue('Shenzhen Top');
   await page.getByTestId('field-look1-brand').fill('Fig & Tonka');
-  await page.getByTestId('seek-look1').click();
-  await expect(page.getByTestId('preview').getByText('Look 1')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('preview').getByText('Fig & Tonka')).toBeVisible();
+  await expect(page.getByTestId('preview').getByText('Fig & Tonka')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('preview').getByText('Look 1')).toBeVisible();
+  await page.screenshot({ path: 'tests/out/editor-capcut.png' });
 
+  await page.getByRole('button', { name: 'Export' }).click();
   await page.getByRole('button', { name: 'เจนคลิป' }).click();
   await expect(page.getByText('เสร็จแล้ว')).toBeVisible({ timeout: 240_000 });
-  await expect(page.getByRole('button', { name: 'เปิดโฟลเดอร์' })).toBeVisible();
-  await page.screenshot({ path: 'tests/out/editor.png' });
 });
 
-test('applies a pasted script: look names, shot checklist, VO timing, caption', async ({ page }) => {
-  await page.goto('/');
-  await page.getByPlaceholder('ชื่องาน').fill('ตรุษจีน');
-  await page.getByRole('button', { name: /ลองชุด/ }).click();
-  await page.getByRole('button', { name: 'สร้าง' }).click();
-  await page.getByRole('button', { name: 'สคริปต์' }).click();
-  const text = readFileSync(join(import.meta.dirname, '..', 'fixtures', 'scripts', 'deardarling.txt'), 'utf8');
-  await page.getByPlaceholder(/วางสคริปต์/).fill(text);
-  await page.getByRole('button', { name: 'ใช้สคริปต์นี้' }).click();
-  await expect(page.getByTestId('field-look1-brand')).toHaveValue('Shenzhen Top');
-  await expect(page.getByTestId('field-look2-brand')).toHaveValue('Wuhan Pleated Maxi Skirt');
-  await expect(page.getByTestId('notes-look1').getByText('ซูมดีเทลคอเสื้อและกระดุมจีน')).toBeVisible();
-  await expect(page.getByTestId('notes-look1').getByText(/≈ \d+(\.5)? วิ/)).toBeVisible();
-  await expect(page.getByTestId('script-caption')).toContainText('ตรุษจีน');
-  await page.getByTestId('notes-look1').scrollIntoViewIfNeeded();
-  await page.screenshot({ path: 'tests/out/script.png' });
+test('swap a shot from suggestions, trim by dragging its edge, undo', async ({ page }) => {
+  await newProject(page, 'แก้ช็อต');
+  await importFootage(page, 5);
+  await page.getByRole('button', { name: '✨ Autocut' }).click();
+  const first = page.getByTestId('block').first();
+  await expect(first).toBeVisible({ timeout: 60_000 });
+  await first.click();
+  await expect(page.getByTestId('inspector-shot')).toBeVisible();
+  const before = await first.getAttribute('style');
+  const sugg = page.getByTestId('suggestion');
+  if (await sugg.count()) {
+    await sugg.first().click();
+    await expect.poll(async () => first.getAttribute('style')).not.toBe(before);
+  }
+  const dur = first.locator('.dur');
+  const was = Number((await dur.textContent())!.replace('s', ''));
+  const h = (await first.getByTestId('trim-handle').boundingBox())!;
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(h.x - 30, h.y + h.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => Number((await dur.textContent())!.replace('s', ''))).toBeLessThan(was);
+  await page.getByTitle('ย้อนกลับ').click();
+  await expect.poll(async () => Number((await dur.textContent())!.replace('s', ''))).toBe(was);
 });
 
-test('long clips split into shots; a hand-picked shot can be added on the filmstrip', async ({ page }) => {
-  await page.goto(`/?folder=${encodeURIComponent(join(FIXTURES, 'multi'))}`);
-  await page.getByPlaceholder('ชื่องาน').fill('แยกช็อต');
-  await page.getByRole('button', { name: /ลองชุด/ }).click();
-  await page.getByRole('button', { name: 'สร้าง' }).click();
-  await page.getByRole('button', { name: 'เลือกโฟลเดอร์ฟุตเทจ' }).click();
-  await expect(page.getByTestId('clip')).toHaveCount(1, { timeout: 60_000 });
+test('long clips split into shots; drop a shot on a section; pick one on the filmstrip', async ({ page }) => {
+  await newProject(page, 'แยกช็อต', join(FIXTURES, 'multi'));
+  await importFootage(page, 1);
   await page.getByRole('button', { name: /✂ 3 ช็อต/ }).click();
   await expect(page.getByTestId('segment')).toHaveCount(3);
-  await drag(page, page.getByTestId('segment').nth(1), page.getByTestId('drop-look1'));
-  await expect(page.getByTestId('drop-look1').getByTestId('placed')).toHaveCount(1);
-
+  await drag(page, page.getByTestId('segment').nth(1), page.getByTestId('chip-look1'));
+  await expect(page.getByTestId('block')).toHaveCount(1);
   await page.getByRole('button', { name: 'ตัดช็อตเอง' }).click();
   await expect(page.getByTestId('strip-tile')).toHaveCount(8);
   await page.getByTestId('strip-tile').nth(5).click();

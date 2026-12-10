@@ -5,7 +5,9 @@ export const FPS = 30;
 export const TRANSITION_FRAMES = 15;
 export const MIN_SHOT_SEC = 0.3;
 
-export interface Shot { clipId: string; src: string; fromFrame: number; durationInFrames: number; trimStartFrame: number; mirror: boolean; kind: 'video' | 'still'; volume?: number }
+export interface Shot { clipId: string; src: string; fromFrame: number; durationInFrames: number; trimStartFrame: number; mirror: boolean; kind: 'video' | 'still'; volume?: number;
+  /** where this shot lives in the project (for editing from the timeline) */
+  sectionId?: string; index?: number }
 export interface Overlay { sectionId: string; presetId: string; fields: Record<string, string>; fromFrame: number; durationInFrames: number; index: number }
 export interface TransitionItem { id: TransitionId; atFrame: number; durationInFrames: number }
 export interface Timeline {
@@ -40,6 +42,7 @@ export function buildTimeline(p: Project, srcFor: (c: Clip) => string): Timeline
     const target = s.targetSec ? fr(s.targetSec) : null;
     const share = (i: number) => Math.round(((i + 1) * target!) / placed.length) - Math.round((i * target!) / placed.length);
     placed.forEach((pl, i) => {
+      const index = s.placements.indexOf(pl);
       const c = clips.get(pl.clipId)!;
       let frames: number;
       if (pl.outSec != null) frames = fr(pl.outSec - pl.inSec);
@@ -53,7 +56,7 @@ export function buildTimeline(p: Project, srcFor: (c: Clip) => string): Timeline
       frames = Math.max(1, frames);
       if (i > 0) addTransition(def.transitionBetween, cursor);
       shots.push({ clipId: c.id, src: srcFor(c), fromFrame: cursor, durationInFrames: frames,
-        trimStartFrame: c.kind === 'video' ? fr(pl.inSec) : 0, mirror: pl.mirror, kind: c.kind, ...(def.volume !== undefined ? { volume: def.volume } : {}) });
+        trimStartFrame: c.kind === 'video' ? fr(pl.inSec) : 0, mirror: pl.mirror, kind: c.kind, ...(def.volume !== undefined ? { volume: def.volume } : {}), sectionId: s.sectionId, index });
       cursor += frames;
     });
 

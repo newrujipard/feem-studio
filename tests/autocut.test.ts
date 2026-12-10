@@ -28,6 +28,8 @@ describe('frameStats', () => {
     expect(flat.sharp).toBeLessThan(1);
     const checker = frameStats(img((x, y) => ((x + y) % 2 ? [255, 255, 255] : [0, 0, 0])), W, H);
     expect(checker.sharp).toBeGreaterThan(100);
+    expect(flat.dom).toBe(1);
+    expect(checker.dom).toBeLessThan(0.6);
   });
 });
 
@@ -49,22 +51,24 @@ function pool(): Candidate[] {
   const out: Candidate[] = [];
   // footage NOT in script order: blue first, then pink, then white; each clip a different outfit
   [['blue', BLUE], ['pink', PINK], ['white', WHITE]].forEach(([id, color], ci) => {
-    for (let i = 0; i < 6; i++) out.push({ clipId: id as string, inSec: i * 3, outSec: i * 3 + 3, color: (color as number[]).map(v => v + i) as any, sharp: 10 + i * (ci + 1), motion: 2, loud: -50 });
+    for (let i = 0; i < 6; i++) out.push({ clipId: id as string, inSec: i * 3, outSec: i * 3 + 3, color: (color as number[]).map(v => v + i) as any, sharp: 10 + i * (ci + 1), motion: 2, loud: -50, dom: 0.5 + i * 0.02 });
   });
-  out.push({ clipId: 'talk', inSec: 0, outSec: 3, color: WHITE, sharp: 5, motion: 4, loud: -18 }, { clipId: 'talk', inSec: 3, outSec: 6, color: WHITE, sharp: 5, motion: 4, loud: -19 });
+  // shop racks: very sharp (busy), many colours → low dominance; they belong in the shop tour, not in looks/hook
+  for (let i = 0; i < 6; i++) out.push({ clipId: 'racks', inSec: i * 3, outSec: i * 3 + 3, color: [150 + i * 15, 120, 110], sharp: 80, motion: 2, loud: -50, dom: 0.25 });
+  out.push({ clipId: 'talk', inSec: 0, outSec: 3, color: WHITE, sharp: 5, motion: 4, loud: -18, dom: 0.5 }, { clipId: 'talk', inSec: 3, outSec: 6, color: WHITE, sharp: 5, motion: 4, loud: -19, dom: 0.5 });
   return out;
 }
 const project = (t: Project['reviewType']): Project => ({ id: 'p', name: 'n', reviewType: t, createdAt: '', updatedAt: '',
-  clips: ['blue', 'pink', 'white', 'talk'].map(id => clip(id)), sections: sectionsFromTemplate(t),
+  clips: ['blue', 'pink', 'white', 'talk', 'racks'].map(id => clip(id)), sections: sectionsFromTemplate(t),
   audio: { keepOriginal: true, volume: 0.3 }, style: { bodyFont: 'Mali', accent: '#F7B8CF' } });
 const sec = (p: Project, id: string) => p.sections.find(s => s.sectionId === id)!;
 
 describe('autocut with little footage', () => {
   it('gives every look at least one shot before the hook takes extras', () => {
     const few: Candidate[] = [
-      { clipId: 'pink', inSec: 0, outSec: 3, color: PINK, sharp: 30, motion: 1, loud: -50 },
-      { clipId: 'blue', inSec: 0, outSec: 3, color: BLUE, sharp: 20, motion: 1, loud: -50 },
-      { clipId: 'white', inSec: 0, outSec: 3, color: WHITE, sharp: 10, motion: 1, loud: -50 },
+      { clipId: 'pink', inSec: 0, outSec: 3, color: PINK, sharp: 30, motion: 1, loud: -50, dom: 0.6 },
+      { clipId: 'blue', inSec: 0, outSec: 3, color: BLUE, sharp: 20, motion: 1, loud: -50, dom: 0.5 },
+      { clipId: 'white', inSec: 0, outSec: 3, color: WHITE, sharp: 10, motion: 1, loud: -50, dom: 0.45 },
     ];
     const p = autocut(project('fashion'), few);
     for (const id of ['look1', 'look2']) expect(sec(p, id).placements.length).toBeGreaterThan(0);
@@ -86,11 +90,14 @@ describe('autocut', () => {
     expect(new Set(hook).size).toBe(hook.length);
     expect(sec(p, 'hook').placements.length).toBeGreaterThan(0);
     expect(sec(p, 'tour').placements.length).toBeGreaterThan(0);
+    expect(sec(p, 'tour').placements.every(pl => pl.clipId === 'racks')).toBe(true);
+    expect(looks.flat().includes('racks')).toBe(false);
     expect(buildTimeline(p, c => c.proxyPath).durationInFrames).toBeGreaterThan(30 * 20);
   });
-  it('opens the hook with the sharpest shot', () => {
+  it('opens the hook with the best outfit shot, never the racks', () => {
     const p = autocut(applyScript(project('fashion'), script), pool());
     expect(sec(p, 'hook').placements[0]).toMatchObject({ clipId: 'white', inSec: 15 });
+    expect(sec(p, 'hook').placements.some(pl => pl.clipId === 'racks')).toBe(false);
   });
   it('puts the loud (talking) take in the talk section of a product review', () => {
     const p = autocut(project('product'), pool());

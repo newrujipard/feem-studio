@@ -31,7 +31,7 @@ export const ScriptPanel: React.FC<{ project: Project; beforeApply: () => Promis
     const onFile = async (f: File | undefined) => { if (f) await apply({ name: f.name, base64: toBase64(await f.arrayBuffer()) }); };
     const vo = project.sections.map(s => s.notes?.vo).filter(Boolean).join('\n\n');
     return (
-      <div className="script-panel" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); onFile(e.dataTransfer.files[0]); }}>
+      <div className="script-panel docked" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); onFile(e.dataTransfer.files[0]); }}>
         <header><b>สคริปต์</b><button className="x" onClick={onClose}>×</button></header>
         <textarea rows={12} placeholder="วางสคริปต์ตรงนี้ หรือลากไฟล์ .txt .rtf .docx มาวาง" value={text} onChange={e => setText(e.target.value)} />
         <div className="row">

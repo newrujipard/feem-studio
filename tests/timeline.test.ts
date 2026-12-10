@@ -128,6 +128,7 @@ describe('buildTimeline', () => {
     const p = project();
     sec(p, 'hook').placements = [place('gone'), place('a')];
     expect(buildTimeline(p, src).shots.map(s => s.clipId)).toEqual(['a']);
+    expect(buildTimeline(p, src).shots[0]).toMatchObject({ sectionId: 'hook', index: 1 });
   });
 
   it('food dishes flash white between every dish shot', () => {

@@ -1,30 +1,37 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import type { PlayerRef } from '@remotion/player';
+import { Player, type PlayerRef } from '@remotion/player';
 import type { BodyFont, Project, SectionState } from '../../src/shared/types';
-import { buildTimeline } from '../../src/shared/timeline';
+import { buildTimeline, FPS } from '../../src/shared/timeline';
+import { targetSecFor } from '../../src/shared/templates';
+import { moveShot, removeShot, replaceShot, swapSections, trimShot, type ShotRef } from '../../src/shared/edit';
+import { FeemReel } from '../../remotion/FeemReel';
 import { api, previewSrc, TYPE_LABEL } from '../api';
 import { FootageBin } from '../components/FootageBin';
-import { StructureBoard } from '../components/StructureBoard';
-import { PreviewPane } from '../components/PreviewPane';
-import { RenderButton } from '../components/RenderButton';
 import { ScriptPanel } from '../components/ScriptPanel';
+import { RenderButton } from '../components/RenderButton';
+import { Timeline, type Selection } from '../components/Timeline';
+import { Inspector } from '../components/Inspector';
 import { placementFor } from '../selection';
 
 export const Editor: React.FC<{ id: string }> = ({ id }) => {
   const [project, setProject] = useState<Project | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selectedBin, setSelectedBin] = useState<string | null>(null);
+  const [selection, setSelection] = useState<Selection>(null);
   const [status, setStatus] = useState<'saved' | 'saving' | 'error'>('saved');
+  const [saveError, setSaveError] = useState('');
+  const [left, setLeft] = useState<'footage' | 'script'>('footage');
   const [showStyle, setShowStyle] = useState(false);
-  const [showScript, setShowScript] = useState(false);
+  const [showExport, setShowExport] = useState(false);
+  const [busy, setBusy] = useState('');
   const playerRef = useRef<PlayerRef>(null);
   const timer = useRef<number>();
   const latest = useRef<Project | null>(null);
+  const past = useRef<Project[]>([]), future = useRef<Project[]>([]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
   useEffect(() => { api.get(id).then(p => { latest.current = p; setProject(p); }); }, [id]);
 
-  const [saveError, setSaveError] = useState('');
   const flush = useCallback(async (): Promise<boolean> => {
     window.clearTimeout(timer.current);
     if (!latest.current) return false;
@@ -32,17 +39,16 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
     try { await api.save(latest.current); setStatus('saved'); setSaveError(''); return true; }
     catch (e: any) { setStatus('error'); setSaveError(String(e?.message ?? e)); return false; }
   }, []);
-
-  const update = useCallback((fn: (p: Project) => Project) => {
-    setProject(prev => {
-      if (!prev) return prev;
-      const next = fn(prev);
-      latest.current = next;
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(flush, 800);
-      return next;
-    });
+  const commit = useCallback((next: Project, record = true) => {
+    if (record && latest.current) { past.current.push(latest.current); if (past.current.length > 60) past.current.shift(); future.current = []; }
+    latest.current = next; setProject(next);
+    window.clearTimeout(timer.current); timer.current = window.setTimeout(flush, 800);
   }, [flush]);
+  const update = useCallback((fn: (p: Project) => Project) => { if (latest.current) commit(fn(latest.current)); }, [commit]);
+  /** state that came from the server (import, script, autocut): becomes the new base, keeps undo */
+  const adopt = (p: Project) => { if (latest.current) past.current.push(latest.current); latest.current = p; setProject(p); };
+  const undo = () => { const p = past.current.pop(); if (p && latest.current) { future.current.push(latest.current); commit(p, false); } };
+  const redo = () => { const p = future.current.pop(); if (p && latest.current) { past.current.push(latest.current); commit(p, false); } };
 
   const timeline = useMemo(() => (project ? buildTimeline(project, previewSrc(project.id)) : null), [project]);
   if (!project || !timeline) return <div className="loading">กำลังเปิด…</div>;
@@ -56,21 +62,29 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
     const sectionId = e.over ? String(e.over.id).replace(/^drop:/, '') : null;
     if (sectionId) addTo(sectionId, String(e.active.id));
   };
-  const seek = (sectionId: string) => {
-    const o = timeline.overlays.find(x => x.sectionId === sectionId);
-    if (o) { playerRef.current?.pause(); playerRef.current?.seekTo(o.fromFrame + Math.min(20, o.durationInFrames - 1)); }
+  const runAutocut = async () => {
+    const filled = project.sections.some(s => s.placements.length);
+    if (filled && !confirm('ตัดใหม่ทั้งหมด? ช็อตที่จัดไว้ตอนนี้จะถูกแทนที่ (กดย้อนกลับได้)')) return;
+    setBusy('กำลังตัดร่างแรก…');
+    try { if (await flush()) { adopt(await api.autocut(project.id, filled)); setSelection(null); } }
+    catch (e: any) { alert(`Autocut ไม่สำเร็จ: ${e.message}`); }
+    finally { setBusy(''); }
   };
+  const [lo, hi] = targetSecFor(project.reviewType);
 
   return (
-    <div className="editor">
+    <div className="editor dark">
       <div className="topbar">
-        <a href="#/" className="back">‹ งานทั้งหมด</a>
+        <a href="#/" className="back">‹</a>
         <input className="title" value={project.name} onChange={e => update(p => ({ ...p, name: e.target.value }))} />
-        <span className="muted">{TYPE_LABEL[project.reviewType]}</span>
+        <span className="muted small">{TYPE_LABEL[project.reviewType]}</span>
+        <button className="autocut" onClick={runAutocut} disabled={!!busy || !project.clips.length}>✨ Autocut</button>
+        {busy && <span className="muted small">{busy}</span>}
         <span className={`status ${status}`} title={saveError}>{status === 'saving' ? 'กำลังบันทึก…' : status === 'error' ? '⚠ บันทึกไม่สำเร็จ' : 'บันทึกแล้ว'}</span>
-        <button className={`secondary ${project.script ? 'has' : ''}`} onClick={() => setShowScript(!showScript)}>สคริปต์</button>
+        <button className="icon" title="ย้อนกลับ" onClick={undo} disabled={!past.current.length}>↶</button>
+        <button className="icon" title="ทำซ้ำ" onClick={redo} disabled={!future.current.length}>↷</button>
         <div className="style-wrap">
-          <button className="secondary" onClick={() => setShowStyle(!showStyle)}>ตั้งค่าสไตล์</button>
+          <button className="ghost" onClick={() => setShowStyle(!showStyle)}>ตั้งค่า</button>
           {showStyle && (
             <div className="popover">
               <label>ฟอนต์
@@ -81,23 +95,49 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
               </label>
               <label>สีรอง <input type="color" value={project.style.accent} onChange={e => update(p => ({ ...p, style: { ...p.style, accent: e.target.value } }))} /></label>
               <label><input type="checkbox" checked={project.audio.keepOriginal} onChange={e => update(p => ({ ...p, audio: { ...p.audio, keepOriginal: e.target.checked } }))} /> เก็บเสียงจริงในคลิป</label>
-              {project.audio.keepOriginal && (
-                <label>ความดัง <input type="range" min={0} max={1} step={0.05} value={project.audio.volume} onChange={e => update(p => ({ ...p, audio: { ...p.audio, volume: Number(e.target.value) } }))} /></label>
-              )}
+              {project.audio.keepOriginal && <label>ความดัง <input type="range" min={0} max={1} step={0.05} value={project.audio.volume} onChange={e => update(p => ({ ...p, audio: { ...p.audio, volume: Number(e.target.value) } }))} /></label>}
             </div>
           )}
         </div>
-      </div>
-      {showScript && <ScriptPanel project={project} beforeApply={flush} onClose={() => setShowScript(false)}
-        onApplied={p => { latest.current = p; setProject(p); }} />}
-      <DndContext sensors={sensors} onDragEnd={onDragEnd}>
-        <div className="cols">
-          <FootageBin project={project} selected={selected} onSelect={setSelected} onImported={p => { if (latest.current) latest.current = { ...latest.current, clips: p.clips }; setProject(prev => prev && { ...prev, clips: p.clips }); }} />
-          <StructureBoard project={project} selected={selected} onSection={setSection} onSeek={seek} onAddSelected={id => selected && addTo(id, selected)} />
-          <PreviewPane timeline={timeline} reviewType={project.reviewType} playerRef={playerRef}>
-            <RenderButton projectId={project.id} disabled={timeline.durationInFrames === 0} beforeRender={flush} />
-          </PreviewPane>
+        <div className="style-wrap">
+          <button className="export" onClick={() => setShowExport(!showExport)}>Export</button>
+          {showExport && <div className="popover"><RenderButton projectId={project.id} disabled={timeline.durationInFrames === 0} beforeRender={flush} /></div>}
         </div>
+      </div>
+      <DndContext sensors={sensors} onDragEnd={onDragEnd}>
+        <div className="workspace">
+          <aside className="side">
+            <div className="tabs">
+              <button className={left === 'footage' ? 'on' : ''} onClick={() => setLeft('footage')}>ฟุตเทจ</button>
+              <button className={left === 'script' ? 'on' : ''} onClick={() => setLeft('script')}>สคริปต์{project.script ? ' ✓' : ''}</button>
+            </div>
+            {left === 'footage'
+              ? <FootageBin project={project} selected={selectedBin} onSelect={setSelectedBin}
+                  onImported={p => { if (latest.current) latest.current = { ...latest.current, clips: p.clips }; setProject(prev => prev && { ...prev, clips: p.clips }); }} />
+              : <ScriptPanel project={project} beforeApply={flush} onClose={() => setLeft('footage')} onApplied={adopt} />}
+          </aside>
+          <main className="stage">
+            <div className="player" data-testid="preview">
+              {timeline.durationInFrames > 0
+                ? <Player ref={playerRef} component={FeemReel as any} inputProps={{ timeline }} durationInFrames={timeline.durationInFrames}
+                    compositionWidth={1080} compositionHeight={1920} fps={FPS} controls clickToPlay style={{ height: '100%', aspectRatio: '9 / 16' }} acknowledgeRemotionLicense />
+                : <div className="empty">นำเข้าฟุตเทจ แล้วกด ✨ Autocut</div>}
+            </div>
+            <div className="meta">
+              <span>ยาว {(timeline.durationInFrames / FPS).toFixed(1)} วิ <span className="muted">(เป้า {lo}–{hi})</span></span>
+              {timeline.warnings.filter(w => !w.startsWith('ยาว')).map(w => <span key={w} className="warn-chip">{w}</span>)}
+            </div>
+          </main>
+          <Inspector project={project} timeline={timeline} selection={selection} selectedBin={selectedBin}
+            onSection={setSection} onTrim={(r, sec) => update(p => trimShot(p, r, sec))}
+            onReplace={(r, c) => update(p => replaceShot(p, r, c))}
+            onRemove={(r: ShotRef) => { update(p => removeShot(p, r)); setSelection(null); }}
+            onMirror={r => update(p => ({ ...p, sections: p.sections.map(s => (s.sectionId === r.sectionId ? { ...s, placements: s.placements.map((pl, i) => (i === r.index ? { ...pl, mirror: !pl.mirror } : pl)) } : s)) }))}
+            onSwap={(a, b) => update(p => swapSections(p, a, b))} onAddSelected={sid => selectedBin && addTo(sid, selectedBin)} />
+        </div>
+        <Timeline project={project} timeline={timeline} playerRef={playerRef} selection={selection} onSelect={s => { setSelection(s); if (s && s.kind !== 'shot') { const o = timeline.overlays.find(x => x.sectionId === s.sectionId); if (o) { playerRef.current?.pause(); playerRef.current?.seekTo(o.fromFrame + Math.min(20, o.durationInFrames - 1)); } } }}
+          onTrim={(r, sec) => update(p => trimShot(p, r, sec))}
+          onMove={(from, to) => { update(p => moveShot(p, from, to)); setSelection({ kind: 'shot', ref: to }); }} />
       </DndContext>
     </div>
   );

@@ -1,0 +1,108 @@
+import React from 'react';
+import type { Project, SectionState } from '../../src/shared/types';
+import { templateFor } from '../../src/shared/templates';
+import { FPS, type Timeline } from '../../src/shared/timeline';
+import { suggestions, type ShotRef } from '../../src/shared/edit';
+import type { Candidate } from '../../src/shared/types';
+import { frameSrc } from '../api';
+import { PRESET_LABEL } from '../labels';
+import { FieldsPanel } from './FieldsPanel';
+import type { Selection } from './Timeline';
+
+const Notes: React.FC<{ s: SectionState }> = ({ s }) =>
+  s.notes && (s.notes.shots.length || s.notes.vo || s.notes.visual.length) ? (
+    <div className="notes" data-testid={`notes-${s.sectionId}`}>
+      {s.notes.visual.map((v, i) => <div key={`v${i}`} className="visual">🎬 {v}</div>)}
+      {s.notes.shots.map((t, i) => <label key={`s${i}`} className="shot"><input type="checkbox" /> {t}</label>)}
+      {s.notes.vo && <div className="vo">“{s.notes.vo}”</div>}
+    </div>
+  ) : null;
+
+export const Inspector: React.FC<{
+  project: Project; timeline: Timeline; selection: Selection; selectedBin: string | null;
+  onSection: (s: SectionState) => void; onTrim: (r: ShotRef, sec: number) => void; onReplace: (r: ShotRef, c: Candidate) => void;
+  onRemove: (r: ShotRef) => void; onMirror: (r: ShotRef) => void; onSwap: (a: string, b: string) => void; onAddSelected: (sectionId: string) => void;
+}> = ({ project, timeline, selection, selectedBin, onSection, onTrim, onReplace, onRemove, onMirror, onSwap, onAddSelected }) => {
+  const defs = templateFor(project.reviewType);
+  const label = (id: string) => defs.find(d => d.id === id)?.label ?? id;
+  if (!selection) {
+    return (
+      <aside className="inspector empty">
+        <h3>แก้ไข</h3>
+        <p>กด <b>✨ Autocut</b> ด้านบนเพื่อให้ระบบตัดร่างแรกจากฟุตเทจทั้งหมด แล้วแตะบล็อกบนไทม์ไลน์เพื่อเปลี่ยนช็อต ตัดความยาว หรือแก้ตัวหนังสือ</p>
+      </aside>
+    );
+  }
+  const s = project.sections.find(x => x.sectionId === (selection.kind === 'shot' ? selection.ref.sectionId : selection.sectionId))!;
+  const def = defs.find(d => d.id === s.sectionId)!;
+
+  if (selection.kind === 'shot') {
+    const r = selection.ref;
+    const pl = s.placements[r.index];
+    const shot = timeline.shots.find(x => x.sectionId === r.sectionId && x.index === r.index);
+    if (!pl || !shot) return <aside className="inspector" />;
+    const clip = project.clips.find(c => c.id === pl.clipId)!;
+    const len = shot.durationInFrames / FPS;
+    const sugg = suggestions(project, r, 12);
+    return (
+      <aside className="inspector" data-testid="inspector-shot">
+        <h3>{label(s.sectionId)} · ช็อต {r.index + 1}</h3>
+        <div className="row">
+          <img className="big" src={frameSrc(project.id, clip, pl.inSec + 0.4)} style={{ transform: pl.mirror ? 'scaleX(-1)' : undefined }} alt="" />
+          <div className="col">
+            <div className="muted small">{clip.sourceName}<br />เริ่ม {pl.inSec.toFixed(1)}s</div>
+            <label>ยาว {len.toFixed(1)} วิ
+              <input type="range" min={0.3} max={Math.max(0.5, Math.min(pl.limitSec ?? clip.durationSec, clip.durationSec) - pl.inSec)} step={0.1} value={len}
+                onChange={e => onTrim(r, Number(e.target.value))} data-testid="len-slider" />
+            </label>
+            <div className="btns">
+              <button className={pl.mirror ? 'on' : ''} onClick={() => onMirror(r)}>↔ กลับภาพ</button>
+              <button onClick={() => onRemove(r)}>🗑 ลบ</button>
+            </div>
+          </div>
+        </div>
+        <h4>เปลี่ยนช็อต <span className="muted small">(ชุดเดียวกันขึ้นก่อน)</span></h4>
+        <div className="sugg">
+          {sugg.length === 0 && <p className="muted small">ไม่มีช็อตอื่นเหลือ</p>}
+          {sugg.map(c => {
+            const cc = project.clips.find(x => x.id === c.clipId)!;
+            return (
+              <button key={`${c.clipId}@${c.inSec}`} data-testid="suggestion" onClick={() => onReplace(r, c)} title={`${cc.sourceName} ${c.inSec}s`}>
+                <img src={frameSrc(project.id, cc, (c.inSec + c.outSec) / 2)} alt="" />
+              </button>
+            );
+          })}
+        </div>
+        <Notes s={s} />
+      </aside>
+    );
+  }
+
+  const looks = defs.filter(d => d.group && d.id !== s.sectionId).map(d => d.id);
+  return (
+    <aside className="inspector" data-testid="inspector-section">
+      <h3>{label(s.sectionId)}</h3>
+      {def.optional && <label className="switch"><input type="checkbox" checked={s.enabled} onChange={e => onSection({ ...s, enabled: e.target.checked })} /> ใช้ส่วนนี้</label>}
+      {def.presets.length > 1 && (
+        <label>สไตล์ตัวหนังสือ
+          <select value={s.presetId} onChange={e => onSection({ ...s, presetId: e.target.value })}>
+            {def.presets.map(p => <option key={p} value={p}>{PRESET_LABEL[p] ?? p}</option>)}
+          </select>
+        </label>
+      )}
+      <FieldsPanel def={def} s={s} onChange={onSection} />
+      {s.targetSec ? <div className="timing">⏱ ≈ {s.targetSec} วิ ตามบทพากย์ <button onClick={() => onSection({ ...s, targetSec: null })}>ไม่ใช้</button></div> : null}
+      {def.group && looks.length > 0 && (
+        <label>สลับช็อตทั้งหมดกับ
+          <select value="" onChange={e => e.target.value && onSwap(s.sectionId, e.target.value)}>
+            <option value="">เลือก…</option>
+            {looks.map(id => <option key={id} value={id}>{label(id)}</option>)}
+          </select>
+        </label>
+      )}
+      {selectedBin && <button className="secondary" onClick={() => onAddSelected(s.sectionId)}>+ ใส่ช็อตที่เลือกไว้ลงส่วนนี้</button>}
+      <p className="muted small">{s.placements.length} ช็อต · ลากช็อตจากแผงฟุตเทจมาวางบนปุ่มชื่อส่วนด้านล่างได้</p>
+      <Notes s={s} />
+    </aside>
+  );
+};

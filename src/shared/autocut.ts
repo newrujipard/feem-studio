@@ -15,17 +15,19 @@ export function windowsFor(segments: Segment[] | undefined, durationSec: number)
   return out;
 }
 
-/** Centre colour and sharpness of one small RGB frame. */
-export function frameStats(rgb: Uint8Array, w: number, h: number): { color: [number, number, number]; sharp: number } {
-  let r = 0, g = 0, b = 0, n = 0;
+/** Centre colour (median), how much of the centre is that one colour, and sharpness of one small RGB frame. */
+export function frameStats(rgb: Uint8Array, w: number, h: number): { color: [number, number, number]; sharp: number; dom: number } {
+  const px: [number, number, number][] = [];
   for (let y = Math.floor(h / 4); y < Math.floor((3 * h) / 4); y++)
-    for (let x = Math.floor(w / 4); x < Math.floor((3 * w) / 4); x++) { const i = (y * w + x) * 3; r += rgb[i]; g += rgb[i + 1]; b += rgb[i + 2]; n++; }
+    for (let x = Math.floor(w / 4); x < Math.floor((3 * w) / 4); x++) { const i = (y * w + x) * 3; px.push([rgb[i], rgb[i + 1], rgb[i + 2]]); }
+  const med = [0, 1, 2].map(k => px.map(p => p[k]).sort((a, b) => a - b)[px.length >> 1]) as [number, number, number];
+  const dom = px.filter(p => Math.hypot(p[0] - med[0], p[1] - med[1], p[2] - med[2]) < 40).length / px.length;
   const gray = (x: number, y: number) => { const i = (y * w + x) * 3; return 0.299 * rgb[i] + 0.587 * rgb[i + 1] + 0.114 * rgb[i + 2]; };
   let lap = 0, m = 0;
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
     lap += Math.abs(4 * gray(x, y) - gray(x - 1, y) - gray(x + 1, y) - gray(x, y - 1) - gray(x, y + 1)); m++;
   }
-  return { color: [r / n, g / n, b / n], sharp: lap / m };
+  return { color: med, sharp: lap / m, dom };
 }
 
 const dist2 = (a: number[], b: number[]) => a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0);
@@ -51,7 +53,12 @@ export function kmeans(points: number[][], k: number, iters = 25): number[] {
   return labels;
 }
 
-const quality = (c: Candidate) => c.sharp - 0.5 * c.motion;
+/** An outfit worn on camera: one colour filling the centre, steady. */
+const outfitScore = (c: Candidate) => (c.dom ?? 0.5) + 0.002 * c.sharp - 0.01 * c.motion;
+/** Shop / scenery: lots of detail and colours (racks, interior). */
+const sceneScore = (c: Candidate) => c.sharp * (1.2 - (c.dom ?? 0.5)) - 0.5 * c.motion;
+const SCENE_SECTIONS = new Set(['tour', 'pros', 'popup', 'detail', 'place', 'item', 'tips', 'price', 'moments']);
+const median = (xs: number[]) => { const v = [...xs].sort((a, b) => a - b); return v.length ? v[v.length >> 1] : 0; };
 const key = (clipId: string, inSec: number) => `${clipId}@${inSec}`;
 
 const DEFAULT_COUNT: Record<string, number> = {
@@ -77,9 +84,9 @@ export function autocut(project: Project, candidates: Candidate[]): Project {
   const defs = new Map(templateFor(project.reviewType).map(d => [d.id, d]));
   const used = new Set(project.sections.flatMap(s => s.placements.map(pl => key(pl.clipId, pl.inSec))));
   const free = (c: Candidate) => !used.has(key(c.clipId, c.inSec));
-  const take = (list: Candidate[], n: number): Candidate[] => {
+  const take = (list: Candidate[], n: number, score: (c: Candidate) => number = outfitScore): Candidate[] => {
     const picked: Candidate[] = [];
-    for (const c of [...list].sort((a, b) => quality(b) - quality(a))) {
+    for (const c of [...list].sort((a, b) => score(b) - score(a))) {
       if (picked.length >= n) break;
       if (!free(c)) continue;
       used.add(key(c.clipId, c.inSec)); picked.push(c);
@@ -88,7 +95,10 @@ export function autocut(project: Project, candidates: Candidate[]): Project {
   };
   const hasTalk = project.sections.some(s => s.enabled && defs.get(s.sectionId)?.clipLengthMaxSec);
   const talking = hasTalk ? candidates.filter(c => c.loud > TALK_DB).sort((a, b) => b.loud - a.loud) : [];
-  const visual = candidates.filter(c => !talking.includes(c));
+  const sharpMid = median(candidates.map(c => c.sharp));
+  const visual = candidates.filter(c => !talking.includes(c) && c.sharp >= 0.4 * sharpMid); // drop blurry ones
+  const domMid = median(visual.map(c => c.dom ?? 0.5));
+  const outfits = visual.filter(c => (c.dom ?? 0.5) >= domMid); // shots where an outfit fills the frame
 
   const fill: Record<string, Candidate[]> = {};
   const empty = project.sections.filter(s => s.enabled && s.placements.length === 0);
@@ -96,7 +106,7 @@ export function autocut(project: Project, candidates: Candidate[]): Project {
   // 1. Looks / dishes first (the heart of the reel): one colour group each, biggest group first
   const groups = empty.filter(s => defs.get(s.sectionId)?.group);
   if (groups.length) {
-    const pool = visual.filter(free);
+    const pool = (outfits.filter(free).length >= groups.length ? outfits : visual).filter(free);
     const labels = kmeans(pool.map(c => c.color), groups.length);
     const clusters = Array.from({ length: groups.length }, (_, i) => pool.filter((_, j) => labels[j] === i)).sort((a, b) => b.length - a.length);
     groups.forEach((s, i) => {
@@ -109,7 +119,7 @@ export function autocut(project: Project, candidates: Candidate[]): Project {
   const hook = empty.find(s => s.sectionId === 'hook');
   if (hook) {
     const n = shotCount(defs.get('hook')!, hook.targetSec);
-    fill.hook = [...visual].sort((a, b) => quality(b) - quality(a)).slice(0, n);
+    fill.hook = [...(outfits.length ? outfits : visual)].sort((a, b) => outfitScore(b) - outfitScore(a)).slice(0, n);
     for (const c of fill.hook) used.add(key(c.clipId, c.inSec));
   }
 
@@ -119,7 +129,7 @@ export function autocut(project: Project, candidates: Candidate[]): Project {
   // 4. Everything else from what is left
   for (const s of empty) {
     if (fill[s.sectionId] || s.sectionId === 'intro') continue;
-    fill[s.sectionId] = take(visual, shotCount(defs.get(s.sectionId)!, s.targetSec));
+    fill[s.sectionId] = take(visual, shotCount(defs.get(s.sectionId)!, s.targetSec), SCENE_SECTIONS.has(s.sectionId) ? sceneScore : outfitScore);
   }
   const introSec = empty.find(s => s.sectionId === 'intro');
   if (introSec && fill.hook?.length) fill.intro = [fill.hook[0]];

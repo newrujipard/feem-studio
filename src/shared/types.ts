@@ -15,7 +15,7 @@ export interface Clip {
 /** A stretch of footage that could become one shot, with what we measured about it. */
 export interface Candidate {
   clipId: string; inSec: number; outSec: number;
-  /** mean RGB of the middle of the frame — mostly the outfit */
+  /** typical (median) RGB of the middle of the frame — mostly the outfit */
   color: [number, number, number];
   /** edge strength: higher = sharper */
   sharp: number;
@@ -23,6 +23,8 @@ export interface Candidate {
   motion: number;
   /** mean loudness in dB (−90 = silent) */
   loud: number;
+  /** share of the frame centre that is one colour (0–1): high = an outfit filling the frame, low = racks/scenery */
+  dom?: number;
 }
 
 export interface Segment { inSec: number; outSec: number; thumbPath: string; manual?: boolean }

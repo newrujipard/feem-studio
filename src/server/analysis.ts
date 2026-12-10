@@ -24,7 +24,7 @@ export async function analyzeClip(clip: Clip): Promise<Candidate[]> {
   if (clip.kind === 'still') {
     const one = await ffmpegBuffer(['-i', clip.normalizedPath, '-frames:v', '1', '-vf', `scale=${FW}:${FH}:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
     const st = frameStats(one, FW, FH);
-    return [{ clipId: clip.id, inSec: 0, outSec: clip.durationSec, color: st.color, sharp: st.sharp, motion: 0, loud: -90 }];
+    return [{ clipId: clip.id, inSec: 0, outSec: clip.durationSec, color: st.color, sharp: st.sharp, motion: 0, loud: -90, dom: st.dom }];
   }
   const raw = await ffmpegBuffer(['-i', clip.proxyPath, '-an', '-vf', `fps=${FPS},scale=${FW}:${FH}:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
   const size = FW * FH * 3;
@@ -42,6 +42,7 @@ export async function analyzeClip(clip: Clip): Promise<Candidate[]> {
       color: [0, 1, 2].map(k => mean(pick.map(i => stats[i].color[k]))) as [number, number, number],
       sharp: mean(pick.map(i => stats[i].sharp)), motion: mean(pick.slice(1).map(i => motion[i])),
       loud: l.length ? mean(l) : -90,
+      dom: mean(pick.map(i => stats[i].dom)),
     };
   });
 }

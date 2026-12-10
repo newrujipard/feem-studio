@@ -21,11 +21,13 @@ export const api = {
   applyScript: (id: string, body: { text?: string; name?: string; base64?: string }) => fetch(`/api/projects/${id}/script`, send('POST', body)).then(r => j<Project>(r)),
   strip: (id: string, clipId: string) => fetch(`/api/projects/${id}/clips/${clipId}/strip`).then(r => j<StripInfo>(r)),
   addSegment: (id: string, clipId: string, inSec: number, outSec: number) => fetch(`/api/projects/${id}/clips/${clipId}/segments`, send('POST', { inSec, outSec })).then(r => j<Project>(r)),
+  autocut: (id: string, replace: boolean) => fetch(`/api/projects/${id}/autocut`, send('POST', { replace })).then(r => j<Project>(r)),
   render: (id: string) => fetch(`/api/projects/${id}/render`, send('POST')).then(r => j<{ jobId: string }>(r)),
   reveal: (file: string) => fetch('/api/reveal', send('POST', { file })),
 };
 
 export const previewSrc = (projectId: string) => (c: Clip) => `/media/${projectId}/${c.id}/${c.kind === 'video' ? 'proxy.mp4' : 'normalized.jpg'}`;
 export const thumbSrc = (projectId: string, c: Clip) => `/media/${projectId}/${c.id}/thumb.jpg`;
+export const frameSrc = (projectId: string, c: Clip, t: number) => `/api/projects/${projectId}/clips/${c.id}/frame?t=${(Math.round(t * 2) / 2).toFixed(1)}`;
 export const segThumbSrc = (projectId: string, c: Clip, thumbPath: string) => `/media/${projectId}/${c.id}/${thumbPath.split('/').pop()}`;
 export const TYPE_LABEL: Record<ReviewType, string> = { fashion: 'ลองชุด / ร้านเสื้อผ้า', clinic: 'คลินิก / บิวตี้', food: 'อาหาร / คาเฟ่', product: 'สินค้าแบรนด์ออนไลน์', lifestyle: 'ไลฟ์สไตล์ / Vlog' };
