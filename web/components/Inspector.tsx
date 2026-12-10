@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Project, SectionState } from '../../src/shared/types';
-import { templateFor } from '../../src/shared/templates';
+import { defsFor } from '../../src/shared/templates';
 import { FPS, type Timeline } from '../../src/shared/timeline';
 import { suggestions, type ShotRef } from '../../src/shared/edit';
 import type { Candidate } from '../../src/shared/types';
@@ -23,8 +23,8 @@ export const Inspector: React.FC<{
   onSection: (s: SectionState) => void; onTrim: (r: ShotRef, sec: number) => void; onReplace: (r: ShotRef, c: Candidate) => void;
   onRemove: (r: ShotRef) => void; onMirror: (r: ShotRef) => void; onSwap: (a: string, b: string) => void; onAddSelected: (sectionId: string) => void;
 }> = ({ project, timeline, selection, selectedBin, onSection, onTrim, onReplace, onRemove, onMirror, onSwap, onAddSelected }) => {
-  const defs = templateFor(project.reviewType);
-  const label = (id: string) => defs.find(d => d.id === id)?.label ?? id;
+  const defs = [...defsFor(project).values()];
+  const label = (id: string) => project.sections.find(s => s.sectionId === id)?.label ?? defs.find(d => d.id === id)?.label ?? id;
   if (!selection) {
     return (
       <aside className="inspector empty">
@@ -78,11 +78,11 @@ export const Inspector: React.FC<{
     );
   }
 
-  const looks = defs.filter(d => d.group && d.id !== s.sectionId).map(d => d.id);
+  const looks = defs.filter(d => d.group && d.id !== s.sectionId && project.sections.some(x => x.sectionId === d.id && x.enabled)).map(d => d.id);
   return (
     <aside className="inspector" data-testid="inspector-section">
       <h3>{label(s.sectionId)}</h3>
-      {def.optional && <label className="switch"><input type="checkbox" checked={s.enabled} onChange={e => onSection({ ...s, enabled: e.target.checked })} /> ใช้ส่วนนี้</label>}
+      {<label className="switch"><input type="checkbox" checked={s.enabled} onChange={e => onSection({ ...s, enabled: e.target.checked })} /> ใช้ส่วนนี้</label>}
       {def.presets.length > 1 && (
         <label>สไตล์ตัวหนังสือ
           <select value={s.presetId} onChange={e => onSection({ ...s, presetId: e.target.value })}>

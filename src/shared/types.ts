@@ -38,6 +38,8 @@ export interface SectionNotes { shots: string[]; vo: string; visual: string[] }
 export interface SectionState {
   sectionId: string; enabled: boolean; presetId: string;
   placements: Placement[]; fields: Record<string, string>;
+  /** name shown on the timeline, taken from the script (e.g. "LOOK 1 · Shenzhen Top") */
+  label?: string;
   /** from the script: shot checklist, voice-over and visual direction for this part */
   notes?: SectionNotes;
   /** seconds this section should last (set from the voice-over); its shots share this time */

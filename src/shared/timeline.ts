@@ -1,5 +1,5 @@
 import type { Clip, Project } from './types';
-import { targetSecFor, templateFor, type TransitionId } from './templates';
+import { defsFor, targetSecFor, type TransitionId } from './templates';
 
 export const FPS = 30;
 export const TRANSITION_FRAMES = 15;
@@ -18,7 +18,7 @@ export interface Timeline {
 const fr = (sec: number) => Math.round(sec * FPS);
 
 export function buildTimeline(p: Project, srcFor: (c: Clip) => string): Timeline {
-  const defs = new Map(templateFor(p.reviewType).map(d => [d.id, d]));
+  const defs = defsFor(p);
   const clips = new Map(p.clips.map(c => [c.id, c]));
   const shots: Shot[] = [], overlays: Overlay[] = [], transitions: TransitionItem[] = [], warnings: string[] = [];
   const groupCount: Record<string, number> = {};

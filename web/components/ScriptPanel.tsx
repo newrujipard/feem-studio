@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { Project } from '../../src/shared/types';
-import { templateFor } from '../../src/shared/templates';
+import { defsFor } from '../../src/shared/templates';
 import { api } from '../api';
 
 const toBase64 = (buf: ArrayBuffer) => {
@@ -23,8 +23,10 @@ export const ScriptPanel: React.FC<{ project: Project; beforeApply: () => Promis
         const p = await api.applyScript(project.id, body);
         onApplied(p);
         if (p.script?.text) setText(p.script.text);
-        const looks = p.sections.filter(s => templateFor(p.reviewType).find(d => d.id === s.sectionId)?.group && s.enabled && s.notes).length;
-        setMsg(`ใส่สคริปต์แล้ว · ${looks} ลุค/เมนู · ตั้งเวลาตามบทพากย์ให้แล้ว`);
+        const defs = defsFor(p);
+        const on = p.sections.filter(s => s.enabled);
+        const looks = on.filter(s => defs.get(s.sectionId)?.group).length;
+        setMsg(`วางโครงตามสคริปต์แล้ว · ${on.length} ท่อน (${looks} ลุค/เมนู) · ตั้งเวลาตามบทพากย์ · กด ✨ Autocut เพื่อเลือกช็อต`);
       } catch (e: any) { setMsg(`ใช้สคริปต์ไม่ได้: ${e.message}`); }
       finally { setBusy(false); }
     };

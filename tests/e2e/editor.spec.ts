@@ -92,3 +92,31 @@ test('long clips split into shots; drop a shot on a section; pick one on the fil
   await page.getByRole('button', { name: 'เพิ่มเป็นช็อต' }).click();
   await expect(page.getByRole('button', { name: /✂ 4 ช็อต/ })).toBeVisible();
 });
+
+test('the editor fits one screen on a small laptop: white/pink panels, black stage', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await newProject(page, 'หน้าเดียว');
+  await importFootage(page, 5);
+  await page.getByRole('button', { name: '✨ Autocut' }).click();
+  await expect(page.getByTestId('block').first()).toBeVisible({ timeout: 60_000 });
+  // tall panel content (the script with its voice-over list, a selected part's notes) must scroll inside its panel
+  await page.getByRole('button', { name: /^สคริปต์/ }).click();
+  await page.getByPlaceholder(/วางสคริปต์/).fill(SCRIPT + '\n' + SCRIPT);
+  await page.getByRole('button', { name: 'ใช้สคริปต์นี้' }).click();
+  await expect(page.getByTestId('script-caption')).toBeVisible();
+  await page.getByTestId('chip-look1').click();
+  const size = await page.evaluate(() => ({ h: document.documentElement.scrollHeight, w: document.documentElement.scrollWidth, vh: innerHeight, vw: innerWidth }));
+  expect(size.h).toBeLessThanOrEqual(size.vh);
+  expect(size.w).toBeLessThanOrEqual(size.vw);
+  for (const sel of ['.topbar', '.side', '.inspector', '.timeline']) {
+    expect(await page.locator(sel).first().evaluate(e => getComputedStyle(e).backgroundColor)).toBe('rgb(255, 255, 255)');
+  }
+  expect(await page.locator('.stage').evaluate(e => getComputedStyle(e).backgroundColor)).toBe('rgb(0, 0, 0)');
+  await page.screenshot({ path: 'tests/out/editor-onescreen.png' });
+  await expect(page.getByRole('button', { name: 'Export' })).toBeInViewport({ ratio: 1 });
+  for (const sel of ['.inspector', '.timeline', '.track.audio']) {
+    const b = (await page.locator(sel).first().boundingBox())!;
+    expect(b.x + b.width).toBeLessThanOrEqual(1280);
+    expect(b.y + b.height).toBeLessThanOrEqual(700);
+  }
+});

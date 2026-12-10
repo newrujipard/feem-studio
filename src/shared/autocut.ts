@@ -1,5 +1,5 @@
-import type { Candidate, Placement, Project, Segment } from './types';
-import { templateFor, type SectionDef } from './templates';
+import type { Candidate, Placement, Project, SectionState, Segment } from './types';
+import { defsFor, type SectionDef } from './templates';
 
 export type { Candidate } from './types';
 
@@ -74,14 +74,29 @@ function shotCount(def: SectionDef, targetSec: number | null | undefined): numbe
 }
 
 const toPlacement = (c: Candidate): Placement => ({ clipId: c.clipId, inSec: c.inSec, outSec: null, mirror: false, limitSec: c.outSec });
+/** a talking take runs on as long as the voice-over needs, not just its 3 s window */
+const toTalkPlacement = (c: Candidate): Placement => ({ clipId: c.clipId, inSec: c.inSec, outSec: null, mirror: false });
+
+type Role = 'look' | 'hook' | 'talk' | 'montage' | 'scene' | 'outfit';
+/** What kind of shots a part needs: from what it is, then from the script's picture notes for it. */
+function roleOf(s: SectionState, def: SectionDef): Role {
+  const words = [...(s.notes?.visual ?? []), ...(s.notes?.shots ?? [])].join(' ');
+  if (def.clipLengthMaxSec || /พูด|หน้ากล้อง|talk/i.test(words)) return 'talk';
+  if (def.group) return 'look';
+  if (s.sectionId === 'hook') return 'hook';
+  if (/รวมช็อต|โพส|ชุดเต็ม|ลุค|full/i.test(words)) return 'montage';
+  if (SCENE_SECTIONS.has(s.sectionId) || /ร้าน|บรรยากาศ|พาชม|ราว|ดีเทล|close|ซูม|สถานที่/i.test(words)) return 'scene';
+  return 'outfit';
+}
 
 /**
- * First draft of the reel without AI: group shots by outfit colour (one group per look), take the sharpest,
- * steadiest shots for each part of the structure, the loud take for talking-to-camera. Sections that already
- * have shots are left alone; nothing is used twice.
+ * First draft of the reel without AI, following the parts the script switched on, in order: group shots by
+ * outfit colour (one group per look), the sharpest steadiest outfit shots for the hook and montages, detailed
+ * shots for the shop / scenery, the loud take for talking to camera. Sections that already have shots are
+ * left alone; outside the hook and montages nothing is used twice.
  */
 export function autocut(project: Project, candidates: Candidate[]): Project {
-  const defs = new Map(templateFor(project.reviewType).map(d => [d.id, d]));
+  const defs = defsFor(project);
   const used = new Set(project.sections.flatMap(s => s.placements.map(pl => key(pl.clipId, pl.inSec))));
   const free = (c: Candidate) => !used.has(key(c.clipId, c.inSec));
   const take = (list: Candidate[], n: number, score: (c: Candidate) => number = outfitScore): Candidate[] => {
@@ -93,46 +108,57 @@ export function autocut(project: Project, candidates: Candidate[]): Project {
     }
     return picked;
   };
-  const hasTalk = project.sections.some(s => s.enabled && defs.get(s.sectionId)?.clipLengthMaxSec);
+  const empty = project.sections.filter(s => s.enabled && s.placements.length === 0 && defs.has(s.sectionId));
+  const role = new Map(project.sections.filter(s => defs.has(s.sectionId)).map(s => [s.sectionId, roleOf(s, defs.get(s.sectionId)!)]));
+  const hasTalk = project.sections.some(s => s.enabled && role.get(s.sectionId) === 'talk');
   const talking = hasTalk ? candidates.filter(c => c.loud > TALK_DB).sort((a, b) => b.loud - a.loud) : [];
   const sharpMid = median(candidates.map(c => c.sharp));
   const visual = candidates.filter(c => !talking.includes(c) && c.sharp >= 0.4 * sharpMid); // drop blurry ones
   const domMid = median(visual.map(c => c.dom ?? 0.5));
   const outfits = visual.filter(c => (c.dom ?? 0.5) >= domMid); // shots where an outfit fills the frame
+  const best = [...(outfits.length ? outfits : visual)].sort((a, b) => outfitScore(b) - outfitScore(a));
+  const count = (s: SectionState) => shotCount(defs.get(s.sectionId)!, s.targetSec);
 
-  const fill: Record<string, Candidate[]> = {};
-  const empty = project.sections.filter(s => s.enabled && s.placements.length === 0);
+  const fill: Record<string, Placement[]> = {};
+  const by = (r: Role) => empty.filter(s => role.get(s.sectionId) === r);
 
   // 1. Looks / dishes first (the heart of the reel): one colour group each, biggest group first
-  const groups = empty.filter(s => defs.get(s.sectionId)?.group);
+  const groups = by('look');
   if (groups.length) {
     const pool = (outfits.filter(free).length >= groups.length ? outfits : visual).filter(free);
     const labels = kmeans(pool.map(c => c.color), groups.length);
     const clusters = Array.from({ length: groups.length }, (_, i) => pool.filter((_, j) => labels[j] === i)).sort((a, b) => b.length - a.length);
     groups.forEach((s, i) => {
-      const picked = take(clusters[i] ?? [], shotCount(defs.get(s.sectionId)!, s.targetSec));
-      fill[s.sectionId] = picked.sort((a, b) => (a.clipId === b.clipId ? a.inSec - b.inSec : 0));
+      const picked = take(clusters[i] ?? [], count(s));
+      fill[s.sectionId] = picked.sort((a, b) => (a.clipId === b.clipId ? a.inSec - b.inSec : 0)).map(toPlacement);
     });
   }
 
-  // 2. Hook: the sharpest shots of all — may repeat the best look shots, as Feem's own edits do
-  const hook = empty.find(s => s.sectionId === 'hook');
-  if (hook) {
-    const n = shotCount(defs.get('hook')!, hook.targetSec);
-    fill.hook = [...(outfits.length ? outfits : visual)].sort((a, b) => outfitScore(b) - outfitScore(a)).slice(0, n);
-    for (const c of fill.hook) used.add(key(c.clipId, c.inSec));
+  // 2. Hook: the best outfit shots of all — may repeat look shots, as Feem's own edits do
+  for (const s of by('hook')) {
+    const picked = best.slice(0, count(s));
+    for (const c of picked) used.add(key(c.clipId, c.inSec));
+    fill[s.sectionId] = picked.map(toPlacement);
   }
 
-  // 3. Talking to camera: the loudest take
-  for (const s of empty.filter(x => defs.get(x.sectionId)?.clipLengthMaxSec)) fill[s.sectionId] = take(talking.length ? talking : visual, 1);
+  // 3. Talking to camera: the loudest take, running as long as its voice-over
+  for (const s of by('talk')) {
+    const picked = take(talking.length ? talking : visual, 1);
+    fill[s.sectionId] = picked.map(talking.length ? toTalkPlacement : toPlacement);
+  }
 
-  // 4. Everything else from what is left
+  // 4. Everything else from what is left, in the script's order
   for (const s of empty) {
     if (fill[s.sectionId] || s.sectionId === 'intro') continue;
-    fill[s.sectionId] = take(visual, shotCount(defs.get(s.sectionId)!, s.targetSec), SCENE_SECTIONS.has(s.sectionId) ? sceneScore : outfitScore);
+    const r = role.get(s.sectionId)!;
+    const n = count(s);
+    let picked = take(r === 'scene' ? visual : r === 'montage' ? best : visual, n, r === 'scene' ? sceneScore : outfitScore);
+    if (r === 'montage' && picked.length < n) // a montage of the best poses may reuse look shots
+      picked = [...picked, ...best.filter(c => !picked.includes(c)).slice(0, n - picked.length)];
+    fill[s.sectionId] = picked.map(toPlacement);
   }
   const introSec = empty.find(s => s.sectionId === 'intro');
   if (introSec && fill.hook?.length) fill.intro = [fill.hook[0]];
 
-  return { ...project, sections: project.sections.map(s => (fill[s.sectionId]?.length ? { ...s, placements: fill[s.sectionId].map(toPlacement) } : s)) };
+  return { ...project, sections: project.sections.map(s => (fill[s.sectionId]?.length ? { ...s, placements: fill[s.sectionId] } : s)) };
 }

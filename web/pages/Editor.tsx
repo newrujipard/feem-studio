@@ -64,7 +64,7 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
   };
   const runAutocut = async () => {
     const filled = project.sections.some(s => s.placements.length);
-    if (filled && !confirm('ตัดใหม่ทั้งหมด? ช็อตที่จัดไว้ตอนนี้จะถูกแทนที่ (กดย้อนกลับได้)')) return;
+    if (filled && !confirm(project.script?.text ? 'ตัดใหม่ทั้งหมดตามโครงสคริปต์? ช็อตที่จัดไว้ตอนนี้จะถูกแทนที่ (กดย้อนกลับได้)' : 'ตัดใหม่ทั้งหมด? ช็อตที่จัดไว้ตอนนี้จะถูกแทนที่ (กดย้อนกลับได้)')) return;
     setBusy('กำลังตัดร่างแรก…');
     try { if (await flush()) { adopt(await api.autocut(project.id, filled)); setSelection(null); } }
     catch (e: any) { alert(`Autocut ไม่สำเร็จ: ${e.message}`); }

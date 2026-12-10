@@ -77,15 +77,20 @@ describe('api', () => {
   it('autocut drafts the reel from imported footage and a script', async () => {
     const c = (await request(app).post('/api/projects').send({ name: 'auto', reviewType: 'fashion' })).body;
     await importAndWait(c.id, folder);
-    await request(app).post(`/api/projects/${c.id}/script`).send({ text: 'LOOK 1 - A\nVO\nลุคแรก\nLOOK 2 - B\nVO\nลุคสอง' }).expect(200);
+    await request(app).post(`/api/projects/${c.id}/script`).send({ text: '🎬 ภาพ: เปิดคลิป\nสวัสดีค่า\nLOOK 1 - A\nVO\nลุคแรก\nLOOK 2 - B\nVO\nลุคสอง\n🎬 ภาพ: เล่นกับแมว\nเหมียว\n🎬 ภาพ: บ๊ายบาย\nบาย' }).expect(200);
     const p = (await request(app).post(`/api/projects/${c.id}/autocut`).send({}).expect(200)).body;
     expect(p.clips.every((x: any) => x.candidates?.length > 0)).toBe(true);
     const filled = p.sections.filter((s: any) => s.placements.length).map((s: any) => s.sectionId);
     expect(filled).toEqual(expect.arrayContaining(['hook', 'look1', 'look2']));
     const t = (await request(app).get(`/api/projects/${c.id}/timeline`)).body;
     expect(t.durationInFrames).toBeGreaterThan(0);
-    // run again with replace: same result (deterministic), not stacked
+    expect(p.sections.filter((s: any) => s.enabled).map((s: any) => s.sectionId)).toEqual(['hook', 'look1', 'look2', 'scene1', 'outro']);
+    // the user switches a part on by hand (saved fine, script-only parts included) …
+    const edited = { ...p, sections: p.sections.map((s: any) => (s.sectionId === 'tour' ? { ...s, enabled: true } : s)) };
+    await request(app).put(`/api/projects/${c.id}`).send(edited).expect(200);
+    // … "start over" (replace) goes back to the script's structure: same result (deterministic), not stacked
     const q = (await request(app).post(`/api/projects/${c.id}/autocut`).send({ replace: true }).expect(200)).body;
+    expect(q.sections.find((s: any) => s.sectionId === 'tour').enabled).toBe(false);
     expect(q.sections.map((s: any) => s.placements)).toEqual(p.sections.map((s: any) => s.placements));
   }, 300000);
 

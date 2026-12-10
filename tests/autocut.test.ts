@@ -77,7 +77,7 @@ describe('autocut with little footage', () => {
 });
 
 describe('autocut', () => {
-  const script = parseScript('VO\n"เปิดคลิป"\nLOOK 1 – PINK DRESS\nVO\n"ลุคแรกสวยมาก น่ารักมาก"\nLOOK 2 – BLUE MAXI\nVO\n"ลุคสอง"\nLOOK 3 – WHITE TOP\nVO\n"ลุคสาม"');
+  const script = parseScript('VO\n"เปิดคลิป"\n🎬 ภาพ: พาชมร้าน ราวเสื้อ\nร้านกว้างมาก\nLOOK 1 – PINK DRESS\nVO\n"ลุคแรกสวยมาก น่ารักมาก"\nLOOK 2 – BLUE MAXI\nVO\n"ลุคสอง"\nLOOK 3 – WHITE TOP\nVO\n"ลุคสาม"');
   it('fills every used section, each look from a single outfit, nothing reused', () => {
     const p = autocut(applyScript(project('fashion'), script), pool());
     const looks = ['look1', 'look2', 'look3'].map(id => sec(p, id).placements.map(pl => pl.clipId));
@@ -92,7 +92,9 @@ describe('autocut', () => {
     expect(sec(p, 'tour').placements.length).toBeGreaterThan(0);
     expect(sec(p, 'tour').placements.every(pl => pl.clipId === 'racks')).toBe(true);
     expect(looks.flat().includes('racks')).toBe(false);
-    expect(buildTimeline(p, c => c.proxyPath).durationInFrames).toBeGreaterThan(30 * 20);
+    // the reel is as long as the script's voice-over, part by part
+    const want = p.sections.filter(s => s.enabled).reduce((t, s) => t + Math.round(s.targetSec! * 30), 0);
+    expect(buildTimeline(p, c => c.proxyPath).durationInFrames).toBe(want);
   });
   it('opens the hook with the best outfit shot, never the racks', () => {
     const p = autocut(applyScript(project('fashion'), script), pool());
@@ -109,5 +111,19 @@ describe('autocut', () => {
     sec(base, 'look1').placements = [{ clipId: 'blue', inSec: 0, outSec: null, mirror: true }];
     const p = autocut(base, pool());
     expect(sec(p, 'look1').placements).toEqual([{ clipId: 'blue', inSec: 0, outSec: null, mirror: true }]);
+  });
+});
+
+describe('autocut follows the script', () => {
+  const text = 'VO\n"เปิดคลิป"\nLOOK 1 – PINK DRESS\nVO\n"ลุคแรก"\nLOOK 2 – BLUE MAXI\nVO\n"ลุคสอง"\n' +
+    '🎬 ภาพ: ฟีมพูดหน้ากล้อง\nแบรนด์นี้ดีมาก\n🎬 ภาพ: รวมช็อตสวย ๆ โพส ๆ\nไปตำกันนะคะ';
+  it('fills only the parts in the script, a talking part with the loud take, a montage with outfit shots', () => {
+    const p = autocut(applyScript(project('fashion'), parseScript(text)), pool());
+    const on = p.sections.filter(s => s.enabled);
+    expect(on.map(s => s.sectionId)).toEqual(['hook', 'look1', 'look2', 'scene1', 'outro']);
+    for (const s of on) expect(s.placements.length).toBeGreaterThan(0);
+    expect(p.sections.filter(s => !s.enabled).every(s => s.placements.length === 0)).toBe(true);
+    expect(sec(p, 'scene1').placements[0].clipId).toBe('talk');
+    expect(sec(p, 'outro').placements.some(pl => ['racks', 'talk'].includes(pl.clipId))).toBe(false);
   });
 });

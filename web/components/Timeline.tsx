@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import type { PlayerRef } from '@remotion/player';
 import type { Project } from '../../src/shared/types';
-import { templateFor } from '../../src/shared/templates';
+import { defsFor } from '../../src/shared/templates';
 import { FPS, type Timeline as TL } from '../../src/shared/timeline';
 import { frameSrc } from '../api';
 import { PRESET_LABEL } from '../labels';
@@ -31,9 +31,9 @@ export const Timeline: React.FC<{
   const [frame, setFrame] = useState(0);
   const [drag, setDrag] = useState<{ kind: 'trim' | 'move'; ref: ShotRef; startX: number; dx: number } | null>(null);
   const tracks = useRef<HTMLDivElement>(null);
-  const defs = templateFor(project.reviewType);
-  const color = (id: string) => SECTION_HUE[Math.max(0, defs.findIndex(d => d.id === id)) % SECTION_HUE.length];
-  const label = (id: string) => defs.find(d => d.id === id)?.label ?? id;
+  const defs = defsFor(project);
+  const color = (id: string) => SECTION_HUE[Math.max(0, project.sections.findIndex(s => s.sectionId === id)) % SECTION_HUE.length];
+  const label = (id: string) => project.sections.find(s => s.sectionId === id)?.label ?? defs.get(id)?.label ?? id;
 
   useEffect(() => {
     const p = playerRef.current;

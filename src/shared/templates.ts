@@ -111,3 +111,30 @@ export function sectionsFromTemplate(t: ReviewType): SectionState[] {
 
 export const allPresetIds = (): string[] =>
   [...new Set(Object.values(TEMPLATES).flatMap(ts => ts.flatMap(d => d.presets)))];
+
+/** A plain part of the reel that only the script asks for (no template section fits it). */
+const scene = (n: number): SectionDef => s({
+  id: `scene${n}`, label: `ฉาก ${n}`, shotSec: 1.5, presets: ['none', 'caption', 'typewriter'], defaultPreset: 'none',
+  fields: [f('text', 'ข้อความ')], optional: true,
+});
+
+/** The definition of a section, including extra looks/dishes and script-only scenes beyond the template. */
+export function defFor(t: ReviewType, id: string): SectionDef | undefined {
+  const tpl = TEMPLATES[t];
+  const own = tpl.find(d => d.id === id);
+  if (own) return own;
+  const m = /^(look|dish|scene)(\d+)$/.exec(id);
+  if (!m) return undefined;
+  const n = Number(m[2]);
+  if (m[1] === 'scene') return n >= 1 ? scene(n) : undefined;
+  const last = [...tpl].reverse().find(d => d.id.startsWith(m[1]));
+  if (!last) return undefined;
+  return { ...last, id, label: last.label.replace(/\d+$/, String(n)), optional: true, defaultEnabled: false };
+}
+
+/** All section definitions a project uses, by id. */
+export function defsFor(p: { reviewType: ReviewType; sections: { sectionId: string }[] }): Map<string, SectionDef> {
+  const m = new Map(TEMPLATES[p.reviewType].map(d => [d.id, d]));
+  for (const s of p.sections) if (!m.has(s.sectionId)) { const d = defFor(p.reviewType, s.sectionId); if (d) m.set(d.id, d); }
+  return m;
+}

@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { platform } from 'node:os';
 import type { Project, ReviewType } from '../shared/types';
-import { REVIEW_TYPES, templateFor } from '../shared/templates';
+import { REVIEW_TYPES, defFor } from '../shared/templates';
 import { buildTimeline, FPS, MIN_SHOT_SEC } from '../shared/timeline';
 import { createProject, listProjects, loadProject, saveProject } from './projects';
 import { getImportJob, runningImport, startImport } from './importJobs';
@@ -30,9 +30,8 @@ async function load(id: string, res: Response): Promise<Project | null> {
 function validate(p: Project, existing: Project): string | null {
   if (p.id !== existing.id || p.reviewType !== existing.reviewType) return 'id/reviewType cannot change';
   if (typeof p.name !== 'string' || !Array.isArray(p.sections) || !Array.isArray(p.clips)) return 'malformed project';
-  const ids = new Set(templateFor(p.reviewType).map(d => d.id));
   for (const s of p.sections) {
-    if (!ids.has(s.sectionId)) return `unknown section ${s.sectionId}`;
+    if (!defFor(p.reviewType, s.sectionId)) return `unknown section ${s.sectionId}`;
     if (!Array.isArray(s.placements)) return 'malformed section';
     // compare in whole frames so 0.7 − 0.4 (= 0.29999…) counts as the 0.3 s minimum
     for (const pl of s.placements) if (pl.outSec != null && Math.round((pl.outSec - pl.inSec) * FPS) < Math.round(MIN_SHOT_SEC * FPS)) return 'shot shorter than 0.3s';
@@ -134,7 +133,12 @@ export function createApp() {
       await saveProject({ ...(await loadProject(p.id)), clips });
       p = await loadProject(p.id);
     }
-    const base = req.body?.replace ? { ...p, sections: p.sections.map(s => ({ ...s, placements: [] })) } : p;
+    let base = p;
+    if (req.body?.replace) {
+      // starting over: empty every part, then lay the structure out from the script again
+      base = { ...p, sections: p.sections.map(s => ({ ...s, placements: [] })) };
+      if (p.script?.text) base = applyScript(base, parseScript(p.script.text), p.script.text);
+    }
     const drafted = autocut(base, p.clips.flatMap(c => c.candidates ?? []));
     await saveProject(drafted);
     res.json(await loadProject(p.id));

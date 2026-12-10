@@ -70,3 +70,36 @@ describe('applyScript', () => {
     expect(total).toBe(Math.round(look1.targetSec! * 30));
   });
 });
+
+describe('script decides the structure', () => {
+  const order = (p: Project) => p.sections.filter(s => s.enabled).map(s => s.sectionId);
+  it('reads the script as ordered blocks', () => {
+    const b = parseScript(SAMPLE).blocks;
+    expect(b.map(x => x.kind)).toEqual(['scene', 'look', 'look', 'scene']);
+    expect(b[1].kind === 'look' && b[1].product).toBe('Shenzhen Top');
+    expect(b[3].visual).toEqual(['รวมช็อตสวย ๆโพสๆ']);
+  });
+  it('turns on only the parts the script has, in the script\'s order, named after the script', () => {
+    const p = applyScript(project('fashion'), parseScript(SAMPLE));
+    expect(order(p)).toEqual(['hook', 'look1', 'look2', 'outro']);
+    expect(p.sections.slice(0, 4).map(s => s.sectionId)).toEqual(['hook', 'look1', 'look2', 'outro']);
+    expect(p.sections.find(s => s.sectionId === 'tour')!.enabled).toBe(false);
+    expect(p.sections.find(s => s.sectionId === 'look1')!.label).toBe('LOOK 1 · Shenzhen Top');
+    expect(p.sections.find(s => s.sectionId === 'outro')!.label).toBe('รวมช็อตสวย ๆโพสๆ');
+  });
+  it('makes as many looks as the script has, and a plain scene for a part no template section fits', () => {
+    const text = '🎬 ภาพ: เดินเข้าร้าน\nสวัสดีค่า\n\n🎬 ภาพ: พาชมร้าน ราวเสื้อ\nร้านนี้กว้างมาก\n\n' +
+      [1, 2, 3, 4].map(n => `LOOK ${n} – BRAND${n}\n\nVO\nชุดที่ ${n}`).join('\n\n') +
+      '\n\n🎬 ภาพ: เล่นกับน้องแมว\nแมวน่ารัก\n\n🎬 ภาพ: ปิดท้ายโบกมือ\nบ๊ายบาย';
+    const p = applyScript(project('fashion'), parseScript(text));
+    expect(order(p)).toEqual(['hook', 'tour', 'look1', 'look2', 'look3', 'look4', 'scene1', 'outro']);
+    const t = buildTimeline({ ...p, sections: p.sections.map(s => (s.enabled ? { ...s, placements: [{ clipId: 'a', inSec: 0, outSec: null, mirror: false }] } : s)) }, c => c.proxyPath);
+    expect(new Set(t.shots.map(s => s.sectionId))).toEqual(new Set(order(p)));
+  });
+  it('keeps shots already placed in a part that stays', () => {
+    const base = project('fashion');
+    base.sections.find(s => s.sectionId === 'look1')!.placements = [{ clipId: 'a', inSec: 4, outSec: null, mirror: false }];
+    const p = applyScript(base, parseScript(SAMPLE));
+    expect(p.sections.find(s => s.sectionId === 'look1')!.placements).toHaveLength(1);
+  });
+});
