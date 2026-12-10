@@ -101,11 +101,14 @@ async function importOne(projectId: string, folder: string, name: string, kind: 
   return clip;
 }
 
+export interface ImportHooks { onStart?: (total: number) => void; onClip?: (clip: Clip) => Promise<void> | void }
+
 export async function importFolder(
-  projectId: string, folder: string, onProgress?: (done: number, total: number) => void,
+  projectId: string, folder: string, onProgress?: (done: number, total: number) => void, hooks: ImportHooks = {},
 ): Promise<{ clips: Clip[]; ignored: string[] }> {
   const entries = (await readdir(folder, { withFileTypes: true })).filter(e => e.isFile()).map(e => e.name).sort();
   const { videos, stills, ignored } = classifyEntries(entries);
+  hooks.onStart?.(videos.length + stills.length);
   const jobs: [string, 'video' | 'still'][] = [...videos.map(v => [v, 'video'] as [string, 'video']), ...stills.map(s => [s, 'still'] as [string, 'still'])];
   const clips: (Clip | null)[] = new Array(jobs.length).fill(null);
   const failed: string[] = [];
@@ -114,7 +117,7 @@ export async function importFolder(
     while (next < jobs.length) {
       const i = next++;
       const [name, kind] = jobs[i];
-      try { clips[i] = await importOne(projectId, folder, name, kind); }
+      try { clips[i] = await importOne(projectId, folder, name, kind); await hooks.onClip?.(clips[i]!); }
       catch { failed.push(name); }
       onProgress?.(++done, jobs.length);
     }

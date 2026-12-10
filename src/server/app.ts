@@ -8,7 +8,7 @@ import type { Project, ReviewType } from '../shared/types';
 import { templateFor } from '../shared/templates';
 import { buildTimeline, FPS, MIN_SHOT_SEC } from '../shared/timeline';
 import { createProject, listProjects, loadProject, saveProject } from './projects';
-import { importFolder } from './importer';
+import { getImportJob, runningImport, startImport } from './importJobs';
 import { exportsDir, studioRoot } from './paths';
 import { getJob, startRender } from './render';
 
@@ -60,7 +60,9 @@ export function createApp() {
     if (!existing) return;
     const err = validate(req.body, existing);
     if (err) return res.status(400).json({ error: err });
-    await saveProject(req.body);
+    // clips are owned by the server (imports append them); a client save never adds or drops clips
+    const latest = await loadProject(existing.id);
+    await saveProject({ ...req.body, clips: latest.clips });
     res.json(await loadProject(existing.id));
   }));
   app.post('/api/projects/:id/import', wrap(async (req, res) => {
@@ -68,12 +70,18 @@ export function createApp() {
     if (!p) return;
     const folder = req.body?.folder;
     if (typeof folder !== 'string' || !existsSync(folder)) return res.status(400).json({ error: 'ไม่พบโฟลเดอร์' });
-    const r = await importFolder(p.id, folder);
-    const fresh = await loadProject(p.id);
-    const known = new Set(fresh.clips.map(c => c.id));
-    await saveProject({ ...fresh, clips: [...fresh.clips, ...r.clips.filter(c => !known.has(c.id))] });
-    res.json(r);
+    const job = await startImport(p.id, folder);
+    res.status(202).json({ jobId: job.id });
   }));
+  app.get('/api/projects/:id/import', (req, res) => {
+    const job = runningImport(req.params.id);
+    res.json(job ? { jobId: job.id } : {});
+  });
+  app.get('/api/import/:jobId', (req, res) => {
+    const job = getImportJob(req.params.jobId);
+    if (!job) return res.status(404).end();
+    res.json(job);
+  });
   app.get('/api/projects/:id/timeline', wrap(async (req, res) => {
     const p = await load(req.params.id, res);
     if (p) res.json(buildTimeline(p, previewSrc(p.id)));

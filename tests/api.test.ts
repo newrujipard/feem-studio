@@ -6,6 +6,16 @@ import request from 'supertest';
 import { ensureFixtures } from './helpers';
 
 let app: any;
+async function importAndWait(id: string, folder: string) {
+  const { jobId } = (await request(app).post(`/api/projects/${id}/import`).send({ folder }).expect(202)).body;
+  for (let i = 0; i < 600; i++) {
+    const st = (await request(app).get(`/api/import/${jobId}`).expect(200)).body;
+    expect(st.total).toBeGreaterThan(0);
+    if (st.done || st.error) return st;
+    await new Promise(r => setTimeout(r, 250));
+  }
+  throw new Error('import timeout');
+}
 let folder: string;
 beforeAll(async () => {
   process.env.FEEM_STUDIO_ROOT = mkdtempSync(join(tmpdir(), 'fs-api-'));
@@ -37,12 +47,12 @@ describe('api', () => {
 
   it('import returns clips for fixture folder and stores them', async () => {
     const c = await request(app).post('/api/projects').send({ name: 'imp', reviewType: 'fashion' }).expect(201);
-    const r = await request(app).post(`/api/projects/${c.body.id}/import`).send({ folder }).expect(200);
-    expect(r.body.clips.length).toBe(5);
-    expect(r.body.ignored).toContain('IMG_0001.AAE');
+    const r = await importAndWait(c.body.id, folder);
+    expect(r.finished).toBe(5);
+    expect(r.ignored).toContain('IMG_0001.AAE');
     const p = (await request(app).get(`/api/projects/${c.body.id}`)).body;
     expect(p.clips.length).toBe(5);
-    await request(app).post(`/api/projects/${c.body.id}/import`).send({ folder }).expect(200);
+    await importAndWait(c.body.id, folder);
     expect((await request(app).get(`/api/projects/${c.body.id}`)).body.clips.length).toBe(5); // no duplicates
     const t = (await request(app).get(`/api/projects/${c.body.id}/timeline`).expect(200)).body;
     expect(t.durationInFrames).toBe(0);
@@ -50,9 +60,27 @@ describe('api', () => {
     await request(app).get(`/media/${c.body.id}/${clip.id}/thumb.jpg`).expect(200);
   });
 
+  it('a second import of the same project while one runs joins the running job', async () => {
+    const c = (await request(app).post('/api/projects').send({ name: 'twice', reviewType: 'food' })).body;
+    const a = (await request(app).post(`/api/projects/${c.id}/import`).send({ folder }).expect(202)).body.jobId;
+    const b = (await request(app).post(`/api/projects/${c.id}/import`).send({ folder }).expect(202)).body.jobId;
+    expect(b).toBe(a);
+    let st: any;
+    do { await new Promise(r => setTimeout(r, 250)); st = (await request(app).get(`/api/import/${a}`)).body; } while (!st.done && !st.error);
+    expect((await request(app).get(`/api/projects/${c.id}`)).body.clips.length).toBe(5);
+  }, 300000);
+
+  it('PUT keeps server-side clips (an autosave cannot drop clips added by a running import)', async () => {
+    const c = (await request(app).post('/api/projects').send({ name: 'keep', reviewType: 'food' })).body;
+    await importAndWait(c.id, folder);
+    const put = await request(app).put(`/api/projects/${c.id}`).send({ ...c, clips: [] }).expect(200);
+    expect(put.body.clips.length).toBe(5);
+  }, 300000);
+
   it('render job reaches done and file exists', async () => {
     const c = (await request(app).post('/api/projects').send({ name: 'งาน ทดสอบ/1', reviewType: 'fashion' })).body;
-    const { clips } = (await request(app).post(`/api/projects/${c.id}/import`).send({ folder })).body;
+    await importAndWait(c.id, folder);
+    const { clips } = (await request(app).get(`/api/projects/${c.id}`)).body;
     const h264 = clips.find((x: any) => x.sourceName === 'h264-4s.mp4');
     const p = (await request(app).get(`/api/projects/${c.id}`)).body;
     p.sections.find((s: any) => s.sectionId === 'hook').placements = [{ clipId: h264.id, inSec: 0, outSec: null, mirror: false }];

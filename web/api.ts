@@ -6,6 +6,7 @@ async function j<T>(res: Response): Promise<T> {
 }
 const send = (method: string, body?: unknown) => ({ method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
 
+export interface ImportStatus { total: number; finished: number; ignored: string[]; done?: boolean; error?: string }
 export type ProjectSummary = Pick<Project, 'id' | 'name' | 'reviewType' | 'updatedAt'>;
 export const api = {
   list: () => fetch('/api/projects').then(r => j<ProjectSummary[]>(r)),
@@ -13,7 +14,9 @@ export const api = {
   get: (id: string) => fetch(`/api/projects/${id}`).then(r => j<Project>(r)),
   save: (p: Project) => fetch(`/api/projects/${p.id}`, send('PUT', p)).then(r => j<Project>(r)),
   pickFolder: () => fetch('/api/pick-folder', send('POST')).then(r => j<{ folder?: string; cancelled?: boolean }>(r)),
-  importFolder: (id: string, folder: string) => fetch(`/api/projects/${id}/import`, send('POST', { folder })).then(r => j<{ clips: Clip[]; ignored: string[] }>(r)),
+  importFolder: (id: string, folder: string) => fetch(`/api/projects/${id}/import`, send('POST', { folder })).then(r => j<{ jobId: string }>(r)),
+  runningImport: (id: string) => fetch(`/api/projects/${id}/import`).then(r => j<{ jobId?: string }>(r)),
+  importStatus: (jobId: string) => fetch(`/api/import/${jobId}`).then(r => j<ImportStatus>(r)),
   render: (id: string) => fetch(`/api/projects/${id}/render`, send('POST')).then(r => j<{ jobId: string }>(r)),
   reveal: (file: string) => fetch('/api/reveal', send('POST', { file })),
 };
