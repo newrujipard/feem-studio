@@ -33,7 +33,7 @@ export const FeemReel: React.FC<FeemReelProps> = ({ timeline }) => {
       <AbsoluteFill style={{ overflow: 'hidden', ...(def ? def.layer(p) : {}) }}>
         {timeline.shots.map((s, i) => (
           <Sequence key={i} from={s.fromFrame} durationInFrames={s.durationInFrames}>
-            <ShotView shot={s} volume={volume} />
+            <ShotView shot={s} volume={s.volume !== undefined && timeline.audio.keepOriginal ? s.volume : volume} />
           </Sequence>
         ))}
         {timeline.overlays.map((o, i) => {

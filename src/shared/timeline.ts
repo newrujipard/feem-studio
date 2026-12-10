@@ -1,12 +1,11 @@
 import type { Clip, Project } from './types';
-import { templateFor, type TransitionId } from './templates';
+import { targetSecFor, templateFor, type TransitionId } from './templates';
 
 export const FPS = 30;
 export const TRANSITION_FRAMES = 15;
 export const MIN_SHOT_SEC = 0.3;
-export const TARGET_SEC: [number, number] = [40, 60];
 
-export interface Shot { clipId: string; src: string; fromFrame: number; durationInFrames: number; trimStartFrame: number; mirror: boolean; kind: 'video' | 'still' }
+export interface Shot { clipId: string; src: string; fromFrame: number; durationInFrames: number; trimStartFrame: number; mirror: boolean; kind: 'video' | 'still'; volume?: number }
 export interface Overlay { sectionId: string; presetId: string; fields: Record<string, string>; fromFrame: number; durationInFrames: number; index: number }
 export interface TransitionItem { id: TransitionId; atFrame: number; durationInFrames: number }
 export interface Timeline {
@@ -42,13 +41,13 @@ export function buildTimeline(p: Project, srcFor: (c: Clip) => string): Timeline
       let frames: number;
       if (pl.outSec != null) frames = fr(pl.outSec - pl.inSec);
       else {
-        frames = fr(perShot);
+        frames = def.clipLengthMaxSec ? fr(def.clipLengthMaxSec) : fr(perShot);
         if (c.kind === 'video') frames = Math.min(frames, Math.floor((c.durationSec - pl.inSec) * FPS));
       }
       frames = Math.max(1, frames);
       if (i > 0) addTransition(def.transitionBetween, cursor);
       shots.push({ clipId: c.id, src: srcFor(c), fromFrame: cursor, durationInFrames: frames,
-        trimStartFrame: c.kind === 'video' ? fr(pl.inSec) : 0, mirror: pl.mirror, kind: c.kind });
+        trimStartFrame: c.kind === 'video' ? fr(pl.inSec) : 0, mirror: pl.mirror, kind: c.kind, ...(def.volume !== undefined ? { volume: def.volume } : {}) });
       cursor += frames;
     });
 
@@ -62,7 +61,8 @@ export function buildTimeline(p: Project, srcFor: (c: Clip) => string): Timeline
   }
 
   const totalSec = cursor / FPS;
-  if (cursor > 0 && (totalSec < TARGET_SEC[0] || totalSec > TARGET_SEC[1])) warnings.unshift(`ยาว ${totalSec.toFixed(1)} วิ (เป้า ${TARGET_SEC[0]}–${TARGET_SEC[1]})`);
+  const [lo, hi] = targetSecFor(p.reviewType);
+  if (cursor > 0 && (totalSec < lo || totalSec > hi)) warnings.unshift(`ยาว ${totalSec.toFixed(1)} วิ (เป้า ${lo}–${hi})`);
 
   return { durationInFrames: cursor, shots, overlays, transitions, warnings, audio: p.audio, style: p.style };
 }

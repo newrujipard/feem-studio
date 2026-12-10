@@ -40,4 +40,22 @@ describe('FeemReel', () => {
     expect(Number(j.format.duration)).toBeLessThan(6.1);
     expect(j.streams.some((s: any) => s.codec_type === 'audio')).toBe(true);
   }, 600000);
+
+  it('renders the new heart and PiP transitions with a full-volume talk shot', async () => {
+    const shot = (from: number, src: string, extra = {}) => ({ clipId: src, src: `${srv.url}/${src}`, fromFrame: from, durationInFrames: 45, trimStartFrame: 0, mirror: false, kind: 'video' as const, ...extra });
+    const timeline: Timeline = {
+      durationInFrames: 135,
+      shots: [shot(0, 'h264-4s.mp4'), shot(45, 'hevc60.mov'), shot(90, 'h264-4s.mp4', { volume: 1 })],
+      overlays: [{ sectionId: 'look1', presetId: 'lookWith', fields: { with: 'With jeans' }, fromFrame: 45, durationInFrames: 45, index: 1 },
+        { sectionId: 'talk', presetId: 'neonFrame', fields: { brand: 'TOOGTONS' }, fromFrame: 90, durationInFrames: 45, index: 1 }],
+      transitions: [{ id: 'heartWipe', atFrame: 38, durationInFrames: 15 }, { id: 'pipCursor', atFrame: 83, durationInFrames: 15 }],
+      warnings: [], audio: { keepOriginal: true, volume: 0.3 }, style: { bodyFont: 'Mali', accent: '#F7B8CF' },
+    };
+    const serveUrl = await getBundle();
+    const inputProps = { timeline };
+    const composition = await selectComposition({ serveUrl, id: 'FeemReel', inputProps, browserExecutable: browserExecutable() });
+    const out = join(__dirname, 'out', 'reel-product.mp4');
+    await renderMedia({ serveUrl, composition, inputProps, ...RENDER_OPTS, outputLocation: out, browserExecutable: browserExecutable(), concurrency: 2 });
+    expect(Number(ffprobeJson(out).format.duration)).toBeCloseTo(4.5, 0);
+  }, 600000);
 });

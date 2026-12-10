@@ -44,3 +44,11 @@
 - Final: fixed I5 quarantine xattr removal, web-build presence check, osascript `activate` for folder dialog, README macOS 15 Gatekeeper path — installer tests RED→GREEN (osascript focus untestable here: Ruling — verify on the Mac; cost: dialog may still open behind browser).
 - Final: Ruling: e2e failed once (brand field empty) when run immediately after the full suite under heavy CPU; 6/6 passes on rerun, root cause not reproduced, no speculative fix — cost if wrong: a rare lost keystroke race in the editor.
 - Final: minor (deferred): render button stuck states beyond those fixed; Player premountFor at short cuts; OffthreadVideo copies masters per render; mediaServer malformed URL/range robustness + no Host check; pick-folder Origin check; thin PUT validation / last-write-wins; failed clips mixed into 'ignored'; HDR filter before scale; no media cleanup/delete project; launcher pid file unused & old server survives reinstall; package.sh GNU cp --parents; test-results committed; unused @remotion/fonts & layout-utils; same-minute export overwrite; no beforeunload flush / Home error handling; on/off switch only on optional sections; style guide not copied into repo; fitText can exceed maxLines at minPx.
+
+## รอบ 2 (10 ธ.ค. 2026): เพิ่มประเภท "สินค้าแบรนด์ออนไลน์" และ "ไลฟ์สไตล์ / Vlog"
+- Ruling: เพิ่ม 2 ประเภทตามที่คุณนิวให้เลือกเอง — product (จากคลิปเสื้อ CuteVery × TOOGTONS) และ lifestyle (Reels ส่วนตัว 10–16 วิ ในสไตล์ไกด์หัวข้อ 8) — cost if wrong: ประเภทที่ไม่ได้ใช้แค่ซ่อนได้
+- Ruling: ความยาวเป้าหมายแยกตามประเภท (fashion 40–60, clinic/food 35–60, product 25–40, lifestyle 10–20) — คลิปเสื้อยาว 31 วิ จะโดนเตือนผิด ๆ ถ้าใช้ 40–60
+- Ruling: ช่วง "พูดหน้ากล้อง" ใช้ความยาวคลิปจริง (สูงสุด 20 วิ) และเสียงเต็ม 100% แทนค่าเสียงของโปรเจกต์ — เพราะเป็นช่วงที่ฟีมพูดจริง
+- Ruling: ลุคของ product ช็อตละ 1 วิ (ฟีมสับเร็วในคลิปเสื้อ), ป้ายลุคแบบ "LOOK N + With …" เป็นค่าเริ่มต้น แต่เปลี่ยนเป็นป้าย Look แบบเดิมได้
+- Preset ใหม่: productTitle, caption, lookWith, neonFrame, buyChannels · ทรานซิชันใหม่: heartWipe, pipCursor
+- ยังไม่ได้ทดสอบกับฟุตเทจดิบของคลิปเสื้อ (ยังไม่มีไฟล์ดิบ)

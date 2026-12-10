@@ -1,4 +1,4 @@
-export type ReviewType = 'fashion' | 'clinic' | 'food';
+export type ReviewType = 'fashion' | 'clinic' | 'food' | 'product' | 'lifestyle';
 
 export interface Clip {
   id: string; sourceName: string; kind: 'video' | 'still';

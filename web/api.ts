@@ -23,4 +23,4 @@ export const api = {
 
 export const previewSrc = (projectId: string) => (c: Clip) => `/media/${projectId}/${c.id}/${c.kind === 'video' ? 'proxy.mp4' : 'normalized.jpg'}`;
 export const thumbSrc = (projectId: string, c: Clip) => `/media/${projectId}/${c.id}/thumb.jpg`;
-export const TYPE_LABEL: Record<ReviewType, string> = { fashion: 'ลองชุด / ร้านเสื้อผ้า', clinic: 'คลินิก / บิวตี้', food: 'อาหาร / คาเฟ่' };
+export const TYPE_LABEL: Record<ReviewType, string> = { fashion: 'ลองชุด / ร้านเสื้อผ้า', clinic: 'คลินิก / บิวตี้', food: 'อาหาร / คาเฟ่', product: 'สินค้าแบรนด์ออนไลน์', lifestyle: 'ไลฟ์สไตล์ / Vlog' };

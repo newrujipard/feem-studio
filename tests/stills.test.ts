@@ -15,6 +15,9 @@ const FIELDS: Record<string, Record<string, string>> = {
   searchBox: { text: 'คลินิกหน้าใส สุขุมวิท' }, beforeAfter: { text: 'แค่ 5 นาที' }, placeTitle: { name: 'Airis Clinic', branch: 'สุขุมวิท 54' },
   itemLabel: { name: 'Ultraformer III', shop: 'Airis Clinic' }, tipLabel: { lines: 'Tip 1\nTip 2' }, priceFire: { price: '2,000.-' },
   serifTitle: { title: 'Yakitori Omakase' }, none: {},
+  productTitle: { title: 'CUTEVERY', brand: 'TOOGTONS' }, caption: { text: 'BABY TEE นุ้มมมนิ่มมม' },
+  lookWith: { with: 'With balloon skirt' }, neonFrame: { brand: 'TOOGTONS' },
+  buyChannels: { brand: 'TOOGTONS', channels: 'Shopee\nLazada\nLine OA\nTikTok' },
 };
 
 let serveUrl: string;
@@ -50,6 +53,11 @@ const LONG: Record<string, Record<string, string>> = {
   priceFire: { price: '12,900.- (จากปกติ 25,000.-)' },
   collage: { title: 'House of Aren สุขุมวิทสามสิบเอ็ด Pop-up' },
   tipLabel: { lines: LONG_ADDR },
+  productTitle: { title: 'CUTEVERY BABY TEE SUPER SOFT COTTON', brand: LONG_ADDR },
+  caption: { text: LONG_ADDR },
+  lookWith: { with: 'With balloon skirt and a pink ribbon cardigan from the same brand' },
+  neonFrame: { brand: 'TOOGTONS OFFICIAL STORE THAILAND' },
+  buyChannels: { brand: LONG_ADDR, channels: `Shopee\n${LONG_ADDR}\nTikTok` },
 };
 
 describe('long text stays inside the frame', () => {

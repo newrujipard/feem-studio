@@ -86,7 +86,7 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
         <div className="cols">
           <FootageBin project={project} selected={selected} onSelect={setSelected} onImported={p => { if (latest.current) latest.current = { ...latest.current, clips: p.clips }; setProject(prev => prev && { ...prev, clips: p.clips }); }} />
           <StructureBoard project={project} selected={selected} onSection={setSection} onSeek={seek} />
-          <PreviewPane timeline={timeline} playerRef={playerRef}>
+          <PreviewPane timeline={timeline} reviewType={project.reviewType} playerRef={playerRef}>
             <RenderButton projectId={project.id} disabled={timeline.durationInFrames === 0} beforeRender={flush} />
           </PreviewPane>
         </div>

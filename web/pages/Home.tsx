@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { ReviewType } from '../../src/shared/types';
 import { api, TYPE_LABEL, type ProjectSummary } from '../api';
 
-const ICON: Record<ReviewType, string> = { fashion: '👗', clinic: '✨', food: '🍜' };
+const ICON: Record<ReviewType, string> = { fashion: '👗', clinic: '✨', food: '🍜', product: '🛍️', lifestyle: '🎀' };
 
 export const Home: React.FC = () => {
   const [list, setList] = useState<ProjectSummary[]>([]);

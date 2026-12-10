@@ -35,6 +35,13 @@ describe('api', () => {
     await request(app).get('/api/projects/nope').expect(404);
   });
 
+  it('creates the new product and lifestyle types', async () => {
+    for (const reviewType of ['product', 'lifestyle']) {
+      const r = await request(app).post('/api/projects').send({ name: reviewType, reviewType }).expect(201);
+      expect(r.body.sections[0].sectionId).toBe(reviewType === 'product' ? 'hook' : 'intro');
+    }
+  });
+
   it('rejects bad reviewType', async () => {
     await request(app).post('/api/projects').send({ name: 'x', reviewType: 'cars' }).expect(400);
   });

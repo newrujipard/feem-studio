@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { platform } from 'node:os';
 import type { Project, ReviewType } from '../shared/types';
-import { templateFor } from '../shared/templates';
+import { REVIEW_TYPES, templateFor } from '../shared/templates';
 import { buildTimeline, FPS, MIN_SHOT_SEC } from '../shared/timeline';
 import { createProject, listProjects, loadProject, saveProject } from './projects';
 import { getImportJob, runningImport, startImport } from './importJobs';
@@ -14,7 +14,6 @@ import { getJob, startRender } from './render';
 
 const exec = promisify(execFile);
 const ROOT = join(import.meta.dirname, '..', '..');
-const TYPES: ReviewType[] = ['fashion', 'clinic', 'food'];
 
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response, next: NextFunction) => fn(req, res).catch(next);
 
@@ -51,7 +50,7 @@ export function createApp() {
   app.get('/api/projects', wrap(async (_req, res) => { res.json(await listProjects()); }));
   app.post('/api/projects', wrap(async (req, res) => {
     const { name, reviewType } = req.body ?? {};
-    if (!TYPES.includes(reviewType) || typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'name/reviewType' });
+    if (!REVIEW_TYPES.includes(reviewType) || typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'name/reviewType' });
     res.status(201).json(await createProject(name.trim(), reviewType));
   }));
   app.get('/api/projects/:id', wrap(async (req, res) => { const p = await load(req.params.id, res); if (p) res.json(p); }));

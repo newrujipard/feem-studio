@@ -1,6 +1,6 @@
 import type { ReviewType, SectionState } from './types';
 
-export type TransitionId = 'igPost' | 'phoneSwipe' | 'tiktokScroll' | 'whiteFlash' | 'slidePush' | 'pixelGlitch' | 'cut';
+export type TransitionId = 'igPost' | 'phoneSwipe' | 'tiktokScroll' | 'whiteFlash' | 'slidePush' | 'pixelGlitch' | 'heartWipe' | 'pipCursor' | 'cut';
 
 export interface FieldDef { key: string; label: string; placeholder?: string; required?: boolean; default?: string; multiline?: boolean }
 
@@ -17,6 +17,10 @@ export interface SectionDef {
   optional: boolean; defaultEnabled: boolean;
   /** sections sharing a group are numbered 1..n among enabled ones (Look 1, Look 2…) */
   group?: string;
+  /** each shot runs the clip's own remaining length, up to this many seconds (talking to camera) */
+  clipLengthMaxSec?: number;
+  /** playback volume for this section's shots, overriding the project volume (1 = full, for speech) */
+  volume?: number;
 }
 
 const f = (key: string, label: string, extra: Partial<FieldDef> = {}): FieldDef => ({ key, label, ...extra });
@@ -35,6 +39,12 @@ const dish = (n: number): SectionDef => s({
   id: `dish${n}`, label: `เมนู ${n}`, group: 'dish', shotSec: 2.0, transitionIn: 'whiteFlash', transitionBetween: 'whiteFlash',
   presets: ['itemLabel', 'none'], defaultPreset: 'itemLabel',
   fields: [f('name', 'ชื่อเมนู', { required: true }), f('shop', 'ร้าน')], optional: n > 2, defaultEnabled: n <= 2,
+});
+
+const productLook = (n: number): SectionDef => s({
+  id: `look${n}`, label: `ลุค ${n}`, group: 'look', shotSec: 1.0, transitionIn: n === 1 ? 'heartWipe' : 'pipCursor',
+  presets: ['lookWith', 'lookLabel', 'none'], defaultPreset: 'lookWith',
+  fields: [f('with', 'ใส่คู่กับ', { placeholder: 'เช่น With balloon skirt' })], optional: n === 3, defaultEnabled: n <= 2,
 });
 
 const TEMPLATES: Record<ReviewType, SectionDef[]> = {
@@ -61,7 +71,34 @@ const TEMPLATES: Record<ReviewType, SectionDef[]> = {
     dish(1), dish(2), dish(3), dish(4),
     s({ id: 'outro', label: 'ปิดท้าย', shotSec: 2.5, transitionIn: 'whiteFlash', presets: ['closingCard'], defaultPreset: 'closingCard', fields: [f('shop', 'ชื่อร้าน'), f('branch', '📍 สาขา')] }),
   ],
+  product: [
+    s({ id: 'hook', label: 'Hook ชื่อสินค้า', shotSec: 1.0, presets: ['productTitle', 'bigWords', 'none'], defaultPreset: 'productTitle',
+      fields: [f('title', 'ชื่อสินค้า', { required: true, placeholder: 'เช่น CUTEVERY' }), f('brand', 'แบรนด์', { placeholder: 'เช่น TOOGTONS' })] }),
+    s({ id: 'detail', label: 'ไลฟ์สไตล์ / ดีเทล', shotSec: 1.5, presets: ['caption', 'typewriter', 'none'], defaultPreset: 'caption',
+      fields: [f('text', 'คำบรรยาย', { placeholder: 'เช่น BABY TEE นุ้มมมนิ่มมม' })], optional: true }),
+    productLook(1), productLook(2), productLook(3),
+    s({ id: 'talk', label: 'พูดหน้ากล้อง', shotSec: null, clipLengthMaxSec: 20, volume: 1, presets: ['neonFrame', 'none'], defaultPreset: 'neonFrame',
+      fields: [f('brand', 'ชื่อแบรนด์ (ตัวใหญ่)', { placeholder: 'เช่น TOOGTONS' })], optional: true }),
+    s({ id: 'outro', label: 'ช่องทางซื้อ', shotSec: 3.0, presets: ['buyChannels', 'closingCard', 'none'], defaultPreset: 'buyChannels',
+      fields: [f('brand', 'แบรนด์', { required: true }), f('channels', 'ช่องทาง (บรรทัดละช่อง)', { multiline: true, default: 'Shopee\nLazada\nLine OA\nTikTok' })] }),
+  ],
+  lifestyle: [
+    s({ id: 'intro', label: 'Intro คอลลาจ', presets: ['collage'], defaultPreset: 'collage', fields: [f('title', 'ข้อความ', { default: '' })], optional: true, defaultEnabled: false }),
+    s({ id: 'hook', label: 'Title', shotSec: 1.5, presets: ['serifTitle', 'productTitle', 'typewriter'], defaultPreset: 'serifTitle', fields: [f('title', 'Title', { placeholder: 'เช่น My Summer Day' })] }),
+    s({ id: 'moments', label: 'ช็อตต่าง ๆ', shotSec: 1.0, presets: ['none', 'caption'], defaultPreset: 'none', fields: [f('text', 'คำบรรยาย')] }),
+    s({ id: 'outro', label: 'ปิดท้าย', shotSec: 1.5, transitionIn: 'whiteFlash', presets: ['none', 'typewriter'], defaultPreset: 'none', fields: [f('text', 'ข้อความ')], optional: true }),
+  ],
 };
+
+export const REVIEW_TYPES: ReviewType[] = ['fashion', 'clinic', 'food', 'product', 'lifestyle'];
+
+const TARGETS: Record<ReviewType, [number, number]> = { fashion: [40, 60], clinic: [35, 60], food: [35, 60], product: [25, 40], lifestyle: [10, 20] };
+/** Length range (seconds) that Feem's own reels of this type fall in. */
+export const targetSecFor = (t: ReviewType): [number, number] => TARGETS[t];
+
+export const allTransitionIds = (): Exclude<TransitionId, 'cut'>[] =>
+  [...new Set(Object.values(TEMPLATES).flatMap(ts => ts.flatMap(d => [d.transitionIn, d.transitionBetween])))]
+    .filter((x): x is Exclude<TransitionId, 'cut'> => !!x && x !== 'cut');
 
 export const templateFor = (t: ReviewType): SectionDef[] => TEMPLATES[t];
 

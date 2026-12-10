@@ -17,6 +17,11 @@ import { TipLabel } from './TipLabel';
 import { PriceFire } from './PriceFire';
 import { SerifTitle } from './SerifTitle';
 import { Collage } from './Collage';
+import { ProductTitle } from './ProductTitle';
+import { Caption } from './Caption';
+import { LookWith } from './LookWith';
+import { NeonFrame } from './NeonFrame';
+import { BuyChannels } from './BuyChannels';
 
 const None: React.FC<PresetProps> = () => null;
 
@@ -24,4 +29,5 @@ export const PRESETS: Record<PresetId, React.FC<PresetProps>> = {
   none: None, collage: Collage, hookBox: HookBox, typewriter: Typewriter, placeTag: PlaceTag, lookLabel: LookLabel,
   stackLines: StackLines, popupBox: PopupBox, closingCard: ClosingCard, bigWords: BigWords, searchBox: SearchBox,
   beforeAfter: BeforeAfter, placeTitle: PlaceTitle, itemLabel: ItemLabel, tipLabel: TipLabel, priceFire: PriceFire, serifTitle: SerifTitle,
+  productTitle: ProductTitle, caption: Caption, lookWith: LookWith, neonFrame: NeonFrame, buyChannels: BuyChannels,
 };
