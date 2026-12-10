@@ -1,0 +1,78 @@
+import { describe, it, expect, beforeAll } from 'vitest';
+import { mkdtempSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import request from 'supertest';
+import { ensureFixtures } from './helpers';
+
+let app: any;
+let folder: string;
+beforeAll(async () => {
+  process.env.FEEM_STUDIO_ROOT = mkdtempSync(join(tmpdir(), 'fs-api-'));
+  folder = ensureFixtures();
+  app = (await import('../src/server/app')).createApp();
+});
+
+describe('api', () => {
+  it('CRUD round-trip', async () => {
+    const c = await request(app).post('/api/projects').send({ name: 'House of Aren', reviewType: 'fashion' }).expect(201);
+    expect(c.body.sections[1].sectionId).toBe('hook');
+    const list = await request(app).get('/api/projects').expect(200);
+    expect(list.body.map((p: any) => p.id)).toContain(c.body.id);
+    const put = await request(app).put(`/api/projects/${c.body.id}`).send({ ...c.body, name: 'ใหม่' }).expect(200);
+    expect(put.body.name).toBe('ใหม่');
+    expect((await request(app).get(`/api/projects/${c.body.id}`).expect(200)).body.name).toBe('ใหม่');
+    await request(app).get('/api/projects/nope').expect(404);
+  });
+
+  it('rejects bad reviewType', async () => {
+    await request(app).post('/api/projects').send({ name: 'x', reviewType: 'cars' }).expect(400);
+  });
+
+  it('PUT with unknown sectionId → 400', async () => {
+    const c = await request(app).post('/api/projects').send({ name: 'x', reviewType: 'food' }).expect(201);
+    const bad = { ...c.body, sections: [...c.body.sections, { sectionId: 'look9', enabled: true, presetId: 'none', placements: [], fields: {} }] };
+    await request(app).put(`/api/projects/${c.body.id}`).send(bad).expect(400);
+  });
+
+  it('import returns clips for fixture folder and stores them', async () => {
+    const c = await request(app).post('/api/projects').send({ name: 'imp', reviewType: 'fashion' }).expect(201);
+    const r = await request(app).post(`/api/projects/${c.body.id}/import`).send({ folder }).expect(200);
+    expect(r.body.clips.length).toBe(5);
+    expect(r.body.ignored).toContain('IMG_0001.AAE');
+    const p = (await request(app).get(`/api/projects/${c.body.id}`)).body;
+    expect(p.clips.length).toBe(5);
+    await request(app).post(`/api/projects/${c.body.id}/import`).send({ folder }).expect(200);
+    expect((await request(app).get(`/api/projects/${c.body.id}`)).body.clips.length).toBe(5); // no duplicates
+    const t = (await request(app).get(`/api/projects/${c.body.id}/timeline`).expect(200)).body;
+    expect(t.durationInFrames).toBe(0);
+    const clip = p.clips[0];
+    await request(app).get(`/media/${c.body.id}/${clip.id}/thumb.jpg`).expect(200);
+  });
+
+  it('render job reaches done and file exists', async () => {
+    const c = (await request(app).post('/api/projects').send({ name: 'งาน ทดสอบ/1', reviewType: 'fashion' })).body;
+    const { clips } = (await request(app).post(`/api/projects/${c.id}/import`).send({ folder })).body;
+    const h264 = clips.find((x: any) => x.sourceName === 'h264-4s.mp4');
+    const p = (await request(app).get(`/api/projects/${c.id}`)).body;
+    p.sections.find((s: any) => s.sectionId === 'hook').placements = [{ clipId: h264.id, inSec: 0, outSec: null, mirror: false }];
+    await request(app).put(`/api/projects/${c.id}`).send(p).expect(200);
+    const t = (await request(app).get(`/api/projects/${c.id}/timeline`)).body;
+    expect(t.shots[0].src).toMatch(new RegExp(`^/media/${c.id}/${h264.id}/proxy\\.mp4$`));
+    const { jobId } = (await request(app).post(`/api/projects/${c.id}/render`).expect(202)).body;
+    let st: any;
+    for (let i = 0; i < 240; i++) {
+      st = (await request(app).get(`/api/render/${jobId}`).set('Accept', 'application/json')).body;
+      if (st.done || st.error) break;
+      await new Promise(r => setTimeout(r, 500));
+    }
+    expect(st.error).toBeUndefined();
+    expect(st.done).toBe(true);
+    expect(existsSync(st.file)).toBe(true);
+    expect(st.file).toMatch(/งาน ทดสอบ1 \d{4}-\d{2}-\d{2} \d{4}\.mp4$/);
+  }, 300000);
+
+  it('server refuses non-localhost Host header', async () => {
+    await request(app).get('/api/projects').set('Host', 'evil.example.com').expect(403);
+  });
+});

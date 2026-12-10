@@ -1,0 +1,116 @@
+import express, { type Request, type Response, type NextFunction } from 'express';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { existsSync } from 'node:fs';
+import { join, normalize, sep } from 'node:path';
+import { platform } from 'node:os';
+import type { Project, ReviewType } from '../shared/types';
+import { templateFor } from '../shared/templates';
+import { buildTimeline } from '../shared/timeline';
+import { createProject, listProjects, loadProject, saveProject } from './projects';
+import { importFolder } from './importer';
+import { exportsDir, studioRoot } from './paths';
+import { getJob, startRender } from './render';
+
+const exec = promisify(execFile);
+const ROOT = join(import.meta.dirname, '..', '..');
+const TYPES: ReviewType[] = ['fashion', 'clinic', 'food'];
+
+const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response, next: NextFunction) => fn(req, res).catch(next);
+
+async function load(id: string, res: Response): Promise<Project | null> {
+  try { return await loadProject(id); } catch { res.status(404).json({ error: 'ไม่พบโปรเจกต์' }); return null; }
+}
+
+function validate(p: Project, existing: Project): string | null {
+  if (p.id !== existing.id || p.reviewType !== existing.reviewType) return 'id/reviewType cannot change';
+  if (typeof p.name !== 'string' || !Array.isArray(p.sections) || !Array.isArray(p.clips)) return 'malformed project';
+  const ids = new Set(templateFor(p.reviewType).map(d => d.id));
+  for (const s of p.sections) {
+    if (!ids.has(s.sectionId)) return `unknown section ${s.sectionId}`;
+    for (const pl of s.placements) if (pl.outSec != null && pl.outSec - pl.inSec < 0.3) return 'shot shorter than 0.3s';
+  }
+  return null;
+}
+
+/** Media URLs for the in-app preview use the small proxy files. */
+const previewSrc = (projectId: string) => (c: Project['clips'][number]) =>
+  `/media/${projectId}/${c.id}/${c.kind === 'video' ? 'proxy.mp4' : 'normalized.jpg'}`;
+
+export function createApp() {
+  const app = express();
+  app.use((req, res, next) => {
+    const host = (req.headers.host || '').replace(/:\d+$/, '');
+    if (!['127.0.0.1', 'localhost'].includes(host)) return res.status(403).end();
+    next();
+  });
+  app.use(express.json({ limit: '5mb' }));
+
+  app.get('/api/projects', wrap(async (_req, res) => { res.json(await listProjects()); }));
+  app.post('/api/projects', wrap(async (req, res) => {
+    const { name, reviewType } = req.body ?? {};
+    if (!TYPES.includes(reviewType) || typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'name/reviewType' });
+    res.status(201).json(await createProject(name.trim(), reviewType));
+  }));
+  app.get('/api/projects/:id', wrap(async (req, res) => { const p = await load(req.params.id, res); if (p) res.json(p); }));
+  app.put('/api/projects/:id', wrap(async (req, res) => {
+    const existing = await load(req.params.id, res);
+    if (!existing) return;
+    const err = validate(req.body, existing);
+    if (err) return res.status(400).json({ error: err });
+    await saveProject(req.body);
+    res.json(await loadProject(existing.id));
+  }));
+  app.post('/api/projects/:id/import', wrap(async (req, res) => {
+    const p = await load(req.params.id, res);
+    if (!p) return;
+    const folder = req.body?.folder;
+    if (typeof folder !== 'string' || !existsSync(folder)) return res.status(400).json({ error: 'ไม่พบโฟลเดอร์' });
+    const r = await importFolder(p.id, folder);
+    const fresh = await loadProject(p.id);
+    const known = new Set(fresh.clips.map(c => c.id));
+    await saveProject({ ...fresh, clips: [...fresh.clips, ...r.clips.filter(c => !known.has(c.id))] });
+    res.json(r);
+  }));
+  app.get('/api/projects/:id/timeline', wrap(async (req, res) => {
+    const p = await load(req.params.id, res);
+    if (p) res.json(buildTimeline(p, previewSrc(p.id)));
+  }));
+  app.post('/api/projects/:id/render', wrap(async (req, res) => {
+    const p = await load(req.params.id, res);
+    if (p) res.status(202).json({ jobId: startRender(p.id) });
+  }));
+  app.get('/api/render/:jobId', (req, res) => {
+    const job = getJob(req.params.jobId);
+    if (!job) return res.status(404).end();
+    const view = () => ({ progress: job.progress, ...(job.done ? { done: true, file: job.file } : {}), ...(job.error ? { error: job.error } : {}) });
+    if (!req.accepts('text/event-stream') || req.accepts(['application/json', 'text/event-stream']) === 'application/json') return res.json(view());
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    const tick = setInterval(() => {
+      res.write(`data: ${JSON.stringify(view())}\n\n`);
+      if (job.done || job.error) { clearInterval(tick); res.end(); }
+    }, 400);
+    req.on('close', () => clearInterval(tick));
+  });
+  app.post('/api/reveal', wrap(async (req, res) => {
+    const file = normalize(String(req.body?.file ?? ''));
+    if (!file.startsWith(normalize(exportsDir()) + sep) || !existsSync(file)) return res.status(400).end();
+    if (platform() === 'darwin') await exec('open', ['-R', file]);
+    res.json({ ok: true });
+  }));
+  app.post('/api/pick-folder', wrap(async (_req, res) => {
+    if (platform() !== 'darwin') return res.status(501).json({ error: 'macOS only' });
+    try {
+      const { stdout } = await exec('osascript', ['-e', 'POSIX path of (choose folder with prompt "เลือกโฟลเดอร์ฟุตเทจ")']);
+      res.json({ folder: stdout.trim() });
+    } catch { res.json({ cancelled: true }); }
+  }));
+
+  app.use('/media', express.static(join(studioRoot(), 'Media'), { fallthrough: false }));
+  app.use('/fonts', express.static(join(ROOT, 'assets', 'fonts')));
+  const web = join(ROOT, 'dist', 'web');
+  app.use(express.static(web));
+  app.get(/^\/(?!api|media).*/, (_req, res, next) => (existsSync(join(web, 'index.html')) ? res.sendFile(join(web, 'index.html')) : next()));
+  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => res.status(500).json({ error: String(err?.message ?? err) }));
+  return app;
+}
