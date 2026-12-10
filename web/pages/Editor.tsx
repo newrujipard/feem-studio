@@ -8,12 +8,14 @@ import { FootageBin } from '../components/FootageBin';
 import { StructureBoard } from '../components/StructureBoard';
 import { PreviewPane } from '../components/PreviewPane';
 import { RenderButton } from '../components/RenderButton';
+import { ScriptPanel } from '../components/ScriptPanel';
 
 export const Editor: React.FC<{ id: string }> = ({ id }) => {
   const [project, setProject] = useState<Project | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [status, setStatus] = useState<'saved' | 'saving' | 'error'>('saved');
   const [showStyle, setShowStyle] = useState(false);
+  const [showScript, setShowScript] = useState(false);
   const playerRef = useRef<PlayerRef>(null);
   const timer = useRef<number>();
   const latest = useRef<Project | null>(null);
@@ -63,6 +65,7 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
         <input className="title" value={project.name} onChange={e => update(p => ({ ...p, name: e.target.value }))} />
         <span className="muted">{TYPE_LABEL[project.reviewType]}</span>
         <span className={`status ${status}`} title={saveError}>{status === 'saving' ? 'กำลังบันทึก…' : status === 'error' ? '⚠ บันทึกไม่สำเร็จ' : 'บันทึกแล้ว'}</span>
+        <button className={`secondary ${project.script ? 'has' : ''}`} onClick={() => setShowScript(!showScript)}>สคริปต์</button>
         <div className="style-wrap">
           <button className="secondary" onClick={() => setShowStyle(!showStyle)}>ตั้งค่าสไตล์</button>
           {showStyle && (
@@ -82,6 +85,8 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
           )}
         </div>
       </div>
+      {showScript && <ScriptPanel project={project} beforeApply={flush} onClose={() => setShowScript(false)}
+        onApplied={p => { latest.current = p; setProject(p); }} />}
       <DndContext sensors={sensors} onDragEnd={onDragEnd}>
         <div className="cols">
           <FootageBin project={project} selected={selected} onSelect={setSelected} onImported={p => { if (latest.current) latest.current = { ...latest.current, clips: p.clips }; setProject(prev => prev && { ...prev, clips: p.clips }); }} />

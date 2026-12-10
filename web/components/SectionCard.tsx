@@ -45,6 +45,16 @@ export const SectionCard: React.FC<{
       </header>
       {s.enabled && (
         <>
+          {s.notes && (s.notes.shots.length > 0 || s.notes.vo || s.notes.visual.length > 0) && (
+            <div className="notes" data-testid={`notes-${s.sectionId}`}>
+              {s.notes.visual.map((v, i) => <div key={`v${i}`} className="visual">🎬 {v}</div>)}
+              {s.notes.shots.map((t, i) => <label key={`s${i}`} className="shot"><input type="checkbox" /> {t}</label>)}
+              {s.notes.vo && <div className="vo">“{s.notes.vo}”</div>}
+              {s.targetSec ? (
+                <div className="timing">⏱ ≈ {s.targetSec} วิ ตามบทพากย์ <button onClick={() => onChange({ ...s, targetSec: null })}>ไม่ใช้</button></div>
+              ) : null}
+            </div>
+          )}
           <FieldsPanel def={def} s={s} onChange={onChange} />
           <div ref={setNodeRef} data-testid={`drop-${s.sectionId}`} className={`drop ${isOver ? 'over' : ''}`}>
             {s.placements.length === 0 && <span className="muted">ลากช็อตมาวางตรงนี้</span>}

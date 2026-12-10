@@ -17,6 +17,7 @@ export const api = {
   importFolder: (id: string, folder: string) => fetch(`/api/projects/${id}/import`, send('POST', { folder })).then(r => j<{ jobId: string }>(r)),
   runningImport: (id: string) => fetch(`/api/projects/${id}/import`).then(r => j<{ jobId?: string }>(r)),
   importStatus: (jobId: string) => fetch(`/api/import/${jobId}`).then(r => j<ImportStatus>(r)),
+  applyScript: (id: string, body: { text?: string; name?: string; base64?: string }) => fetch(`/api/projects/${id}/script`, send('POST', body)).then(r => j<Project>(r)),
   render: (id: string) => fetch(`/api/projects/${id}/render`, send('POST')).then(r => j<{ jobId: string }>(r)),
   reveal: (file: string) => fetch('/api/reveal', send('POST', { file })),
 };

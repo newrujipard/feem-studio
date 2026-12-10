@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
@@ -39,4 +40,22 @@ test('makes a fashion reel end to end', async ({ page }) => {
   await expect(page.getByText('เสร็จแล้ว')).toBeVisible({ timeout: 240_000 });
   await expect(page.getByRole('button', { name: 'เปิดโฟลเดอร์' })).toBeVisible();
   await page.screenshot({ path: 'tests/out/editor.png' });
+});
+
+test('applies a pasted script: look names, shot checklist, VO timing, caption', async ({ page }) => {
+  await page.goto('/');
+  await page.getByPlaceholder('ชื่องาน').fill('ตรุษจีน');
+  await page.getByRole('button', { name: /ลองชุด/ }).click();
+  await page.getByRole('button', { name: 'สร้าง' }).click();
+  await page.getByRole('button', { name: 'สคริปต์' }).click();
+  const text = readFileSync(join(import.meta.dirname, '..', 'fixtures', 'scripts', 'deardarling.txt'), 'utf8');
+  await page.getByPlaceholder(/วางสคริปต์/).fill(text);
+  await page.getByRole('button', { name: 'ใช้สคริปต์นี้' }).click();
+  await expect(page.getByTestId('field-look1-brand')).toHaveValue('Shenzhen Top');
+  await expect(page.getByTestId('field-look2-brand')).toHaveValue('Wuhan Pleated Maxi Skirt');
+  await expect(page.getByTestId('notes-look1').getByText('ซูมดีเทลคอเสื้อและกระดุมจีน')).toBeVisible();
+  await expect(page.getByTestId('notes-look1').getByText(/≈ \d+(\.5)? วิ/)).toBeVisible();
+  await expect(page.getByTestId('script-caption')).toContainText('ตรุษจีน');
+  await page.getByTestId('notes-look1').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'tests/out/script.png' });
 });
