@@ -111,7 +111,8 @@ export function createApp() {
   app.post('/api/pick-folder', wrap(async (_req, res) => {
     if (platform() !== 'darwin') return res.status(501).json({ error: 'macOS only' });
     try {
-      const { stdout } = await exec('osascript', ['-e', 'POSIX path of (choose folder with prompt "เลือกโฟลเดอร์ฟุตเทจ")']);
+      // `activate` brings the dialog in front of the browser (it is spawned from a background process)
+      const { stdout } = await exec('osascript', ['-e', 'activate', '-e', 'POSIX path of (choose folder with prompt "เลือกโฟลเดอร์ฟุตเทจ")']);
       res.json({ folder: stdout.trim() });
     } catch { res.json({ cancelled: true }); }
   }));
