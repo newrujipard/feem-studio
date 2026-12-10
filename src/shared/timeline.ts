@@ -36,11 +36,17 @@ export function buildTimeline(p: Project, srcFor: (c: Clip) => string): Timeline
 
     addTransition(def.transitionIn, cursor);
     const start = cursor;
+    // a section timed by its voice-over shares exactly that many frames between its shots
+    const target = s.targetSec ? fr(s.targetSec) : null;
+    const share = (i: number) => Math.round(((i + 1) * target!) / placed.length) - Math.round((i * target!) / placed.length);
     placed.forEach((pl, i) => {
       const c = clips.get(pl.clipId)!;
       let frames: number;
       if (pl.outSec != null) frames = fr(pl.outSec - pl.inSec);
-      else {
+      else if (target) {
+        frames = share(i);
+        if (c.kind === 'video') frames = Math.min(frames, Math.floor((c.durationSec - pl.inSec) * FPS));
+      } else {
         frames = def.clipLengthMaxSec ? fr(def.clipLengthMaxSec) : fr(perShot);
         if (c.kind === 'video') frames = Math.min(frames, Math.floor((c.durationSec - pl.inSec) * FPS));
       }
