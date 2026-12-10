@@ -2,6 +2,7 @@ import React from 'react';
 import { interpolate } from 'remotion';
 import { H, INK, textBase, W, type PresetProps } from '../style';
 import { Sparkle } from './Sparkle';
+import { Fit } from './Fit';
 
 /** Pink "newspaper" paper covering the frame, with a tilted photo window showing the shot underneath. */
 export const Collage: React.FC<PresetProps> = ({ fields, frame, durationInFrames, style }) => {
@@ -27,7 +28,7 @@ export const Collage: React.FC<PresetProps> = ({ fields, frame, durationInFrames
         <rect x={win.x - 14} y={win.y - 14} width={win.w + 28} height={win.h + 28} rx={18} fill="none" stroke="white" strokeWidth="28"
           transform={`rotate(${tilt} ${W / 2} ${H / 2})`} />
       </svg>
-      {fields.title?.trim() && <div style={{ position: 'absolute', top: 190, left: 0, right: 0, ...textBase(style, 72, 700), color: INK, textShadow: 'none' }}>{fields.title}</div>}
+      {fields.title?.trim() && <div style={{ position: 'absolute', top: 150, left: 0, right: 0, display: 'flex', justifyContent: 'center' }}><Fit text={fields.title} px={72} family={style.bodyFont} weight={700} style={{ ...textBase(style, 72, 700), color: INK, textShadow: 'none' }} /></div>}
       <Sparkle size={70} color={style.accent} style={{ position: 'absolute', right: 120, top: 360 }} />
       <Sparkle size={44} color="white" style={{ position: 'absolute', left: 110, bottom: 330 }} />
     </div>

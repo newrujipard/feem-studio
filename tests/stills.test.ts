@@ -31,3 +31,43 @@ describe('preset stills', () => {
     }
   }, 600000);
 });
+
+import { execFileSync } from 'node:child_process';
+/** Raw grey pixels of the outer 24px on both sides of a still. */
+const edges = (png: string) => execFileSync('ffmpeg', ['-v', 'error', '-i', png, '-filter_complex',
+  '[0]format=gray,split[a][b];[a]crop=24:ih:0:0[l];[b]crop=24:ih:iw-24:0[r];[l][r]hstack', '-f', 'rawvideo', '-']);
+
+const LONG_ADDR = 'ชั้นสองอาคารเอ็มโพเรียมสุขุมวิทยี่สิบสี่ ใกล้บีทีเอสพร้อมพงษ์ ทางออกสอง';
+const LONG: Record<string, Record<string, string>> = {
+  placeTag: { shop: 'House of Aren', branch: LONG_ADDR },
+  closingCard: { shop: 'House of Aren', branch: LONG_ADDR },
+  placeTitle: { name: 'Airis Clinic', branch: LONG_ADDR },
+  itemLabel: { name: 'Ultraformer III', shop: LONG_ADDR },
+  popupBox: { title: 'Pop-up store ที่เอ็มโพเรียมและสยามดิสคัฟเวอรี่', detail: 'x', until: '28 ตุลาคม 2026 และสยามดิสคัฟเวอรี่ 30 พฤศจิกายน 2026' },
+  stackLines: { lines: `ได้ลองชุดจริงทุกตัวก่อนตัดสินใจซื้อแบบสบายใจ\n${LONG_ADDR}` },
+  typewriter: { text: LONG_ADDR + LONG_ADDR },
+  searchBox: { text: LONG_ADDR },
+  priceFire: { price: '12,900.- (จากปกติ 25,000.-)' },
+  collage: { title: 'House of Aren สุขุมวิทสามสิบเอ็ด Pop-up' },
+  tipLabel: { lines: LONG_ADDR },
+};
+
+describe('long text stays inside the frame', () => {
+  it('no preset draws into the outer 24px with long Thai text', async () => {
+    const bad: string[] = [];
+    for (const [presetId, fields] of Object.entries(LONG)) {
+      const shots: Record<string, Buffer> = {};
+      for (const [k, f] of [['empty', {}], ['long', fields]] as const) {
+        const inputProps = { presetId, fields: f, index: 1, style: { bodyFont: 'Mali', accent: '#F7B8CF' } };
+        const composition = await selectComposition({ serveUrl, id: 'PresetPreview', inputProps, browserExecutable: browserExecutable() });
+        const output = join(OUT, `edge-${presetId}-${k}.png`);
+        await renderStill({ serveUrl, composition, inputProps, output, frame: 45, browserExecutable: browserExecutable() });
+        shots[k] = edges(output);
+      }
+      let maxDiff = 0;
+      for (let i = 0; i < shots.empty.length; i++) maxDiff = Math.max(maxDiff, Math.abs(shots.empty[i] - shots.long[i]));
+      if (maxDiff > 10) bad.push(`${presetId} (${maxDiff})`);
+    }
+    expect(bad).toEqual([]);
+  }, 600000);
+});

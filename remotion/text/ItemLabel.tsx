@@ -7,7 +7,7 @@ export const ItemLabel: React.FC<PresetProps> = ({ fields, frame, durationInFram
   return (
     <div style={{ ...band(TOP_Y), opacity: inOut(frame, durationInFrames), transform: `translateY(calc(-50% + ${rise(frame)}px))` }}>
       <Fit text={fields.name} px={64} family={style.bodyFont} weight={700} style={textBase(style, 64, 700)} />
-      {fields.shop?.trim() && <div style={{ ...textBase(style, 36, 400), marginTop: 2 }}>{fields.shop}</div>}
+      {fields.shop?.trim() && <Fit text={fields.shop} px={36} family={style.bodyFont} weight={400} style={{ ...textBase(style, 36, 400), marginTop: 2 }} />}
     </div>
   );
 };
