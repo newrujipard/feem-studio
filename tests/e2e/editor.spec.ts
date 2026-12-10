@@ -5,6 +5,7 @@ import { join } from 'node:path';
 const FIXTURES = execFileSync(join(import.meta.dirname, '..', 'fixtures', 'make-fixtures.sh')).toString().trim();
 
 async function drag(page: Page, from: Locator, to: Locator) {
+  await to.scrollIntoViewIfNeeded();
   const a = (await from.boundingBox())!, b = (await to.boundingBox())!;
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
   await page.mouse.down();
