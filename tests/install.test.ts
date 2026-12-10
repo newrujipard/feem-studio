@@ -8,12 +8,25 @@ const sh = (cmd: string, args: string[], env: Record<string, string> = {}) =>
 
 describe('installer', () => {
   it('shellcheck is clean', () => {
-    sh('shellcheck', ['install/install.sh', 'install/Feem Studio.command', 'scripts/package.sh', 'tests/fixtures/make-fixtures.sh']);
+    sh('shellcheck', ['install/install.sh', 'install/bootstrap.sh', 'install/Feem Studio.command', 'scripts/package.sh', 'tests/fixtures/make-fixtures.sh']);
   });
   it('install.sh --dry-run lists the steps', () => {
     const out = sh('bash', ['install/install.sh', '--dry-run'], { FEEM_FORCE_PLATFORM: 'Darwin', FEEM_WEB_DIR: join(ROOT, 'web') });
     for (const step of ['brew install node@22 ffmpeg-full', 'zscale', 'xattr -dr com.apple.quarantine', 'npm ci --omit=dev', 'ensureBrowser', 'Feem Studio.command', 'Projects', 'Exports'])
       expect(out).toContain(step);
+  });
+  it('install.sh --in-place (from GitHub) builds the web UI itself and copies nothing', () => {
+    const out = sh('bash', ['install/install.sh', '--dry-run', '--in-place'], { FEEM_FORCE_PLATFORM: 'Darwin', FEEM_WEB_DIR: '/nonexistent' });
+    expect(out).toContain('npm ci');
+    expect(out).toContain('npm run build');
+    expect(out).not.toContain('--omit=dev');
+    expect(out).not.toContain('rsync');
+  });
+  it('bootstrap.sh gets the app from GitHub, then installs it in place', () => {
+    const out = sh('bash', ['install/bootstrap.sh', '--dry-run'], { FEEM_FORCE_PLATFORM: 'Darwin' });
+    expect(out).toContain('git clone');
+    expect(out).toContain('https://github.com/newrujipard/feem-studio.git');
+    expect(out).toContain('install.sh --in-place');
   });
   it('launcher points the app at ffmpeg-full', () => {
     const cmd = require('node:fs').readFileSync(join(ROOT, 'install', 'Feem Studio.command'), 'utf8');

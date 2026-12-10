@@ -141,6 +141,13 @@ export function createApp() {
     const { finished, ...rest } = job;
     res.json({ ...rest, done: !!finished, progress: job.done });
   });
+  app.get('/api/version', wrap(async (_req, res) => {
+    try {
+      const { stdout } = await exec('git', ['-C', ROOT, 'log', '-1', '--format=%h|%cI|%s']);
+      const [commit, date, ...msg] = stdout.trim().split('|');
+      res.json({ commit, date, message: msg.join('|') });
+    } catch { res.json({ commit: 'zip', date: '', message: 'ติดตั้งจากไฟล์ zip (ไม่อัปเดตอัตโนมัติ)' }); }
+  }));
   app.get('/api/settings', wrap(async (_req, res) => { res.json(publicSettings(await loadSettings())); }));
   app.put('/api/settings', wrap(async (req, res) => {
     const s = await loadSettings();

@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
 # Feem Studio installer for macOS (Apple Silicon or Intel). Safe to run again.
-# Usage: bash install/install.sh [--dry-run]
+# Usage: bash install/install.sh [--dry-run] [--in-place]
+#   --in-place: the app folder is already the GitHub copy (from bootstrap.sh): build it there, copy nothing.
 set -euo pipefail
 
 DRY=0
-[ "${1:-}" = "--dry-run" ] && DRY=1
+INPLACE=0
+for a in "$@"; do
+  case "$a" in
+    --dry-run) DRY=1 ;;
+    --in-place) INPLACE=1 ;;
+  esac
+done
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_DIR="$HOME/Applications/Feem Studio"
 DATA_DIR="$HOME/Feem Studio"
@@ -22,7 +29,7 @@ if [ "$PLATFORM" != "Darwin" ] && [ "$DRY" -eq 0 ]; then
   exit 1
 fi
 
-if [ ! -f "$WEB_DIR/index.html" ]; then
+if [ "$INPLACE" -eq 0 ] && [ ! -f "$WEB_DIR/index.html" ]; then
   echo "ไม่พบหน้าเว็บที่ build แล้ว ($WEB_DIR) — ให้ติดตั้งจากไฟล์ FeemStudio.zip หรือรัน scripts/package.sh ก่อน" >&2
   exit 1
 fi
@@ -48,12 +55,18 @@ if [ "$DRY" -eq 0 ] && ! "$FFMPEG_BIN" -hide_banner -filters 2>/dev/null | grep 
   exit 1
 fi
 
-step "3/6 Copy app"
-run mkdir -p "$APP_DIR"
-run rsync -a --delete --exclude node_modules "$SRC/" "$APP_DIR/app/"
-
-step "4/6 Install packages"
-run bash -c "cd \"$APP_DIR/app\" && npm ci --omit=dev"
+if [ "$INPLACE" -eq 1 ]; then
+  APP_DIR="$(dirname "$SRC")"
+  step "3/6 App from GitHub: $SRC"
+  step "4/6 Install packages + build"
+  run bash -c "cd \"$SRC\" && npm ci && npm run build"
+else
+  step "3/6 Copy app"
+  run mkdir -p "$APP_DIR"
+  run rsync -a --delete --exclude node_modules "$SRC/" "$APP_DIR/app/"
+  step "4/6 Install packages"
+  run bash -c "cd \"$APP_DIR/app\" && npm ci --omit=dev"
+fi
 
 step "5/6 Video renderer browser"
 run bash -c "cd \"$APP_DIR/app\" && node --input-type=module -e \"import { ensureBrowser } from '@remotion/renderer'; await ensureBrowser();\""

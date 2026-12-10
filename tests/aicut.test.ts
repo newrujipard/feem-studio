@@ -92,3 +92,11 @@ describe('AI autocut (Gemini watches the footage)', () => {
     expect((await request(app).get('/api/settings')).body.hasGeminiKey).toBe(false);
   }, 300000);
 });
+
+describe('version', () => {
+  it('tells which version is running (from git), so we can see an update arrived', async () => {
+    const v = (await request(app).get('/api/version').expect(200)).body;
+    expect(v.commit).toMatch(/^[0-9a-f]{7}$/);
+    expect(typeof v.date).toBe('string');
+  });
+});

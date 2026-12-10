@@ -26,6 +26,7 @@ export const api = {
   /** a Project when done at once (no AI key), or a job to follow while the AI watches the footage */
   autocut: (id: string, replace: boolean) => fetch(`/api/projects/${id}/autocut`, send('POST', { replace })).then(r => j<Project | { jobId: string; ai: true }>(r)),
   autocutStatus: (jobId: string) => fetch(`/api/autocut/${jobId}`).then(r => j<AiStatus>(r)),
+  version: () => fetch('/api/version').then(r => j<{ commit: string; date: string; message: string }>(r)),
   settings: () => fetch('/api/settings').then(r => j<AppSettings>(r)),
   saveSettings: (s: { geminiKey?: string; geminiModel?: string }) => fetch('/api/settings', send('PUT', s)).then(r => j<AppSettings>(r)),
   render: (id: string) => fetch(`/api/projects/${id}/render`, send('POST')).then(r => j<{ jobId: string }>(r)),

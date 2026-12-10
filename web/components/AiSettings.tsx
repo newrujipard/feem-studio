@@ -6,7 +6,11 @@ export const AiSettings: React.FC = () => {
   const [s, setS] = useState<AppSettings | null>(null);
   const [key, setKey] = useState('');
   const [msg, setMsg] = useState('');
-  useEffect(() => { api.settings().then(setS).catch(() => {}); }, []);
+  const [ver, setVer] = useState('');
+  useEffect(() => {
+    api.settings().then(setS).catch(() => {});
+    api.version().then(v => setVer(v.date ? `${v.commit} · ${new Date(v.date).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })}` : v.message)).catch(() => {});
+  }, []);
   if (!s) return null;
   const save = async (body: { geminiKey?: string; geminiModel?: string }) => {
     try { setS(await api.saveSettings(body)); setKey(''); setMsg(body.geminiKey === '' ? 'ลบ key แล้ว' : 'บันทึกแล้ว'); }
@@ -28,6 +32,7 @@ export const AiSettings: React.FC = () => {
         </select>
       </label>
       {msg && <span className="small">{msg}</span>}
+      {ver && <span className="muted small" data-testid="version">เวอร์ชัน {ver}</span>}
     </div>
   );
 };
