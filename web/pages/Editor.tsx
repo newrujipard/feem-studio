@@ -21,11 +21,13 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
 
   useEffect(() => { api.get(id).then(p => { latest.current = p; setProject(p); }); }, [id]);
 
-  const flush = useCallback(async () => {
+  const [saveError, setSaveError] = useState('');
+  const flush = useCallback(async (): Promise<boolean> => {
     window.clearTimeout(timer.current);
-    if (!latest.current) return;
+    if (!latest.current) return false;
     setStatus('saving');
-    try { await api.save(latest.current); setStatus('saved'); } catch { setStatus('error'); }
+    try { await api.save(latest.current); setStatus('saved'); setSaveError(''); return true; }
+    catch (e: any) { setStatus('error'); setSaveError(String(e?.message ?? e)); return false; }
   }, []);
 
   const update = useCallback((fn: (p: Project) => Project) => {
@@ -60,7 +62,7 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
         <a href="#/" className="back">‹ งานทั้งหมด</a>
         <input className="title" value={project.name} onChange={e => update(p => ({ ...p, name: e.target.value }))} />
         <span className="muted">{TYPE_LABEL[project.reviewType]}</span>
-        <span className={`status ${status}`}>{status === 'saving' ? 'กำลังบันทึก…' : status === 'error' ? 'บันทึกไม่สำเร็จ' : 'บันทึกแล้ว'}</span>
+        <span className={`status ${status}`} title={saveError}>{status === 'saving' ? 'กำลังบันทึก…' : status === 'error' ? '⚠ บันทึกไม่สำเร็จ' : 'บันทึกแล้ว'}</span>
         <div className="style-wrap">
           <button className="secondary" onClick={() => setShowStyle(!showStyle)}>ตั้งค่าสไตล์</button>
           {showStyle && (

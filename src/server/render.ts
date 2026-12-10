@@ -8,6 +8,9 @@ import { loadProject } from './projects';
 import { getBundle, browserExecutable } from './bundle';
 import { mediaBaseUrl } from './mediaServer';
 
+/** Encoding settings for every export: H.264 SDR BT.709 (tagged), AAC audio. */
+export const RENDER_OPTS = { codec: 'h264', crf: 18, pixelFormat: 'yuv420p', audioCodec: 'aac', colorSpace: 'bt709' } as const;
+
 export interface RenderJob { id: string; projectId: string; progress: number; done?: boolean; file?: string; error?: string }
 
 const jobs = new Map<string, RenderJob>();
@@ -36,8 +39,7 @@ async function run(job: RenderJob): Promise<void> {
   await mkdir(exportsDir(), { recursive: true });
   const file = join(exportsDir(), `${safeName(p.name)} ${stamp()}.mp4`);
   await renderMedia({
-    serveUrl, composition, inputProps, codec: 'h264', outputLocation: file, browserExecutable: browserExecutable(),
-    crf: 18, pixelFormat: 'yuv420p', audioCodec: 'aac',
+    serveUrl, composition, inputProps, ...RENDER_OPTS, outputLocation: file, browserExecutable: browserExecutable(),
     onProgress: ({ progress }) => { job.progress = progress; },
   });
   job.progress = 1; job.file = file; job.done = true;

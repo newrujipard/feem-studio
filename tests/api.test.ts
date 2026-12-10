@@ -72,6 +72,14 @@ describe('api', () => {
     expect(st.file).toMatch(/งาน ทดสอบ1 \d{4}-\d{2}-\d{2} \d{4}\.mp4$/);
   }, 300000);
 
+  it('accepts a shot trimmed to exactly the 0.3s minimum (float-safe)', async () => {
+    const c = (await request(app).post('/api/projects').send({ name: 'trim', reviewType: 'fashion' })).body;
+    c.sections[1].placements = [{ clipId: 'x', inSec: 0.4, outSec: 0.7, mirror: false }];
+    await request(app).put(`/api/projects/${c.id}`).send(c).expect(200);
+    c.sections[1].placements = [{ clipId: 'x', inSec: 0.4, outSec: 0.6, mirror: false }];
+    await request(app).put(`/api/projects/${c.id}`).send(c).expect(400);
+  });
+
   it('server refuses non-localhost Host header', async () => {
     await request(app).get('/api/projects').set('Host', 'evil.example.com').expect(403);
   });

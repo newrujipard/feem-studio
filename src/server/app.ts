@@ -6,7 +6,7 @@ import { join, normalize, sep } from 'node:path';
 import { platform } from 'node:os';
 import type { Project, ReviewType } from '../shared/types';
 import { templateFor } from '../shared/templates';
-import { buildTimeline } from '../shared/timeline';
+import { buildTimeline, FPS, MIN_SHOT_SEC } from '../shared/timeline';
 import { createProject, listProjects, loadProject, saveProject } from './projects';
 import { importFolder } from './importer';
 import { exportsDir, studioRoot } from './paths';
@@ -28,7 +28,9 @@ function validate(p: Project, existing: Project): string | null {
   const ids = new Set(templateFor(p.reviewType).map(d => d.id));
   for (const s of p.sections) {
     if (!ids.has(s.sectionId)) return `unknown section ${s.sectionId}`;
-    for (const pl of s.placements) if (pl.outSec != null && pl.outSec - pl.inSec < 0.3) return 'shot shorter than 0.3s';
+    if (!Array.isArray(s.placements)) return 'malformed section';
+    // compare in whole frames so 0.7 − 0.4 (= 0.29999…) counts as the 0.3 s minimum
+    for (const pl of s.placements) if (pl.outSec != null && Math.round((pl.outSec - pl.inSec) * FPS) < Math.round(MIN_SHOT_SEC * FPS)) return 'shot shorter than 0.3s';
   }
   return null;
 }

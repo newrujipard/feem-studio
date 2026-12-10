@@ -1,19 +1,20 @@
 import React, { useState } from 'react';
 import { api } from '../api';
 
-export const RenderButton: React.FC<{ projectId: string; disabled: boolean; beforeRender: () => Promise<void> }> = ({ projectId, disabled, beforeRender }) => {
+export const RenderButton: React.FC<{ projectId: string; disabled: boolean; beforeRender: () => Promise<boolean> }> = ({ projectId, disabled, beforeRender }) => {
   const [state, setState] = useState<{ progress?: number; file?: string; error?: string } | null>(null);
   const go = async () => {
     setState({ progress: 0 });
-    await beforeRender();
-    const { jobId } = await api.render(projectId);
+    if (!(await beforeRender())) { setState({ error: 'บันทึกงานล่าสุดไม่สำเร็จ เลยยังไม่เจนคลิป (กันไม่ให้ได้คลิปเวอร์ชันเก่า) ลองแก้ช่องที่ผิดแล้วกดใหม่' }); return; }
+    let jobId: string;
+    try { ({ jobId } = await api.render(projectId)); } catch (e: any) { setState({ error: String(e?.message ?? e) }); return; }
     const es = new EventSource(`/api/render/${jobId}`);
     es.onmessage = e => {
       const d = JSON.parse(e.data);
       setState(d);
       if (d.done || d.error) es.close();
     };
-    es.onerror = () => es.close();
+    es.onerror = () => { es.close(); setState(s => (s?.file || s?.error ? s : { error: 'ขาดการเชื่อมต่อกับตัวเจนคลิป' })); };
   };
   const busy = state && !state.file && !state.error;
   return (

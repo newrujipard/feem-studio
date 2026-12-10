@@ -3,6 +3,7 @@ import { templateFor, type TransitionId } from './templates';
 
 export const FPS = 30;
 export const TRANSITION_FRAMES = 15;
+export const MIN_SHOT_SEC = 0.3;
 export const TARGET_SEC: [number, number] = [40, 60];
 
 export interface Shot { clipId: string; src: string; fromFrame: number; durationInFrames: number; trimStartFrame: number; mirror: boolean; kind: 'video' | 'still' }

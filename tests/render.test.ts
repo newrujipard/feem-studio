@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderMedia, selectComposition } from '@remotion/renderer';
 import { getBundle, browserExecutable } from '../src/server/bundle';
+import { RENDER_OPTS } from '../src/server/render';
 import { ensureFixtures, ffprobeJson, serveDir } from './helpers';
 import type { Timeline } from '../src/shared/timeline';
 
@@ -30,10 +31,11 @@ describe('FeemReel', () => {
     const composition = await selectComposition({ serveUrl, id: 'FeemReel', inputProps, browserExecutable: browserExecutable() });
     const out = join(__dirname, 'out', 'reel.mp4');
     mkdirSync(join(__dirname, 'out'), { recursive: true });
-    await renderMedia({ serveUrl, composition, inputProps, codec: 'h264', outputLocation: out, browserExecutable: browserExecutable(), concurrency: 2 });
+    await renderMedia({ serveUrl, composition, inputProps, ...RENDER_OPTS, outputLocation: out, browserExecutable: browserExecutable(), concurrency: 2 });
     const j = ffprobeJson(out);
     const v = j.streams.find((s: any) => s.codec_type === 'video');
     expect([v.codec_name, v.width, v.height, v.r_frame_rate]).toEqual(['h264', 1080, 1920, '30/1']);
+    expect([v.color_space, v.color_primaries, v.color_transfer]).toEqual(['bt709', 'bt709', 'bt709']);
     expect(Number(j.format.duration)).toBeGreaterThan(5.9);
     expect(Number(j.format.duration)).toBeLessThan(6.1);
     expect(j.streams.some((s: any) => s.codec_type === 'audio')).toBe(true);
