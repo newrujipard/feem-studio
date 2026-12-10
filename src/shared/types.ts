@@ -8,6 +8,21 @@ export interface Clip {
   warning?: string;
   /** shots found inside a long clip (scene cuts at import, or picked by hand on the filmstrip) */
   segments?: Segment[];
+  /** measured candidate shots, used by autocut and by "เปลี่ยนช็อต" suggestions */
+  candidates?: Candidate[];
+}
+
+/** A stretch of footage that could become one shot, with what we measured about it. */
+export interface Candidate {
+  clipId: string; inSec: number; outSec: number;
+  /** mean RGB of the middle of the frame — mostly the outfit */
+  color: [number, number, number];
+  /** edge strength: higher = sharper */
+  sharp: number;
+  /** frame-to-frame change: higher = shakier / more movement */
+  motion: number;
+  /** mean loudness in dB (−90 = silent) */
+  loud: number;
 }
 
 export interface Segment { inSec: number; outSec: number; thumbPath: string; manual?: boolean }

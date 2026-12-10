@@ -49,3 +49,16 @@ export async function hasFilter(name: string): Promise<boolean> {
 export async function hasEncoder(name: string): Promise<boolean> {
   try { return new RegExp(`\\s${name}\\s`).test(await run(FFMPEG(), ['-hide_banner', '-encoders'])); } catch { return false; }
 }
+
+/** Run ffmpeg and collect its stdout as bytes (raw frames). */
+export function ffmpegBuffer(args: string[]): Promise<Buffer> {
+  runs++;
+  return new Promise((resolve, reject) => {
+    const p = spawn(FFMPEG(), ['-hide_banner', '-loglevel', 'error', ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const chunks: Buffer[] = []; let err = '';
+    p.stdout.on('data', d => chunks.push(d));
+    p.stderr.on('data', d => (err += d));
+    p.on('error', reject);
+    p.on('close', code => (code === 0 ? resolve(Buffer.concat(chunks)) : reject(new Error(`ffmpeg failed (${code}): ${err.slice(-500)}`))));
+  });
+}

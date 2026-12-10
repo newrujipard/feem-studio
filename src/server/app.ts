@@ -11,6 +11,8 @@ import { createProject, listProjects, loadProject, saveProject } from './project
 import { getImportJob, runningImport, startImport } from './importJobs';
 import { scriptFileToText } from './scriptFile';
 import { addManualSegment, filmstrip } from './shots';
+import { analyzeClip } from './analysis';
+import { autocut } from '../shared/autocut';
 import { relative } from 'node:path';
 import { applyScript, parseScript } from '../shared/script';
 import { exportsDir, studioRoot } from './paths';
@@ -110,6 +112,21 @@ export function createApp() {
     const segments = await addManualSegment(clip, inSec, outSec);
     const fresh = await loadProject(p.id);
     await saveProject({ ...fresh, clips: fresh.clips.map(c => (c.id === clip.id ? { ...c, segments } : c)) });
+    res.json(await loadProject(p.id));
+  }));
+  app.post('/api/projects/:id/autocut', wrap(async (req, res) => {
+    let p = await load(req.params.id, res);
+    if (!p) return;
+    // clips imported before analysis existed get measured now (and remembered)
+    if (p.clips.some(c => !c.candidates)) {
+      const clips = [];
+      for (const c of p.clips) clips.push(!c.candidates ? { ...c, candidates: await analyzeClip(c) } : c);
+      await saveProject({ ...(await loadProject(p.id)), clips });
+      p = await loadProject(p.id);
+    }
+    const base = req.body?.replace ? { ...p, sections: p.sections.map(s => ({ ...s, placements: [] })) } : p;
+    const drafted = autocut(base, p.clips.flatMap(c => c.candidates ?? []));
+    await saveProject(drafted);
     res.json(await loadProject(p.id));
   }));
   app.get('/api/projects/:id/import', (req, res) => {

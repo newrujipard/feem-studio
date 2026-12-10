@@ -74,6 +74,21 @@ describe('api', () => {
     await request(app).post(`/api/projects/${c.id}/clips/nope/segments`).send({ inSec: 1, outSec: 2 }).expect(404);
   }, 120000);
 
+  it('autocut drafts the reel from imported footage and a script', async () => {
+    const c = (await request(app).post('/api/projects').send({ name: 'auto', reviewType: 'fashion' })).body;
+    await importAndWait(c.id, folder);
+    await request(app).post(`/api/projects/${c.id}/script`).send({ text: 'LOOK 1 - A\nVO\nลุคแรก\nLOOK 2 - B\nVO\nลุคสอง' }).expect(200);
+    const p = (await request(app).post(`/api/projects/${c.id}/autocut`).send({}).expect(200)).body;
+    expect(p.clips.every((x: any) => x.candidates?.length > 0)).toBe(true);
+    const filled = p.sections.filter((s: any) => s.placements.length).map((s: any) => s.sectionId);
+    expect(filled).toEqual(expect.arrayContaining(['hook', 'look1', 'look2']));
+    const t = (await request(app).get(`/api/projects/${c.id}/timeline`)).body;
+    expect(t.durationInFrames).toBeGreaterThan(0);
+    // run again with replace: same result (deterministic), not stacked
+    const q = (await request(app).post(`/api/projects/${c.id}/autocut`).send({ replace: true }).expect(200)).body;
+    expect(q.sections.map((s: any) => s.placements)).toEqual(p.sections.map((s: any) => s.placements));
+  }, 300000);
+
   it('rejects bad reviewType', async () => {
     await request(app).post('/api/projects').send({ name: 'x', reviewType: 'cars' }).expect(400);
   });

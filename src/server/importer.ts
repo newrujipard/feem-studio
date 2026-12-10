@@ -8,6 +8,7 @@ import type { Clip } from '../shared/types';
 import { mediaDir } from './paths';
 import { ffmpeg, hasEncoder, hasFilter, probe } from './ffmpeg';
 import { splitClip } from './shots';
+import { analyzeClip } from './analysis';
 
 const VIDEO = ['.mov', '.mp4', '.m4v'];
 const STILL = ['.jpg', '.jpeg', '.png', '.heic'];
@@ -69,8 +70,9 @@ async function importVideo(src: string, dir: string): Promise<Omit<Clip, 'id' | 
   await ffmpeg(['-ss', String(t), '-i', normalizedPath, '-frames:v', '1', '-vf', 'scale=216:384', '-q:v', '4', thumbPath]);
   const out = await probe(normalizedPath);
   const segments = await splitClip(dir, proxyPath, out.durationSec);
+  const candidates = await analyzeClip({ id: '', sourceName: '', kind: 'video', durationSec: out.durationSec, width: 1080, height: 1920, normalizedPath, proxyPath, thumbPath, segments });
   const warning = hdr === HDR_FALLBACK ? 'HDR: แปลงสีแบบพื้นฐาน (ffmpeg ไม่มี zscale) สีอาจซีด — ติดตั้ง ffmpeg-full' : undefined;
-  return { kind: 'video', durationSec: out.durationSec, width: 1080, height: 1920, normalizedPath, proxyPath, thumbPath, ...(warning ? { warning } : {}), ...(segments ? { segments } : {}) };
+  return { kind: 'video', durationSec: out.durationSec, width: 1080, height: 1920, normalizedPath, proxyPath, thumbPath, ...(warning ? { warning } : {}), ...(segments ? { segments } : {}), candidates };
 }
 
 async function importStill(src: string, dir: string): Promise<Omit<Clip, 'id' | 'sourceName'>> {
@@ -83,7 +85,8 @@ async function importStill(src: string, dir: string): Promise<Omit<Clip, 'id' | 
   const thumbPath = join(dir, 'thumb.jpg');
   await ffmpeg(['-i', input, '-frames:v', '1', '-vf', COVER, '-q:v', '2', normalizedPath]);
   await ffmpeg(['-i', normalizedPath, '-frames:v', '1', '-vf', 'scale=216:384', '-q:v', '4', thumbPath]);
-  return { kind: 'still', durationSec: STILL_SEC, width: 1080, height: 1920, normalizedPath, proxyPath: normalizedPath, thumbPath };
+  const base = { kind: 'still' as const, durationSec: STILL_SEC, width: 1080, height: 1920, normalizedPath, proxyPath: normalizedPath, thumbPath };
+  return { ...base, candidates: await analyzeClip({ id: '', sourceName: '', ...base }) };
 }
 
 async function importOne(projectId: string, folder: string, name: string, kind: 'video' | 'still'): Promise<Clip> {
@@ -98,7 +101,7 @@ async function importOne(projectId: string, folder: string, name: string, kind: 
   }
   await mkdir(dir, { recursive: true });
   const body = kind === 'video' ? await importVideo(src, dir) : await importStill(src, dir);
-  const clip: Clip = { id, sourceName: name, ...body };
+  const clip: Clip = { id, sourceName: name, ...body, ...(body.candidates ? { candidates: body.candidates.map(c => ({ ...c, clipId: id })) } : {}) };
   await writeFile(meta, JSON.stringify(clip, null, 2));
   return clip;
 }
