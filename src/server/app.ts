@@ -11,7 +11,9 @@ import { createProject, listProjects, loadProject, saveProject } from './project
 import { getImportJob, runningImport, startImport } from './importJobs';
 import { scriptFileToText } from './scriptFile';
 import { addManualSegment, filmstrip, frameAt } from './shots';
-import { analyzeClip } from './analysis';
+import { ensureCandidates, getAiJob, startAiCut, startOver } from './aiCut';
+import { loadSettings, publicSettings, saveSettings } from './settings';
+import { GEMINI_MODELS } from './gemini';
 import { autocut } from '../shared/autocut';
 import { relative } from 'node:path';
 import { applyScript, parseScript } from '../shared/script';
@@ -124,24 +126,30 @@ export function createApp() {
     res.sendFile(await frameAt(clip, t));
   }));
   app.post('/api/projects/:id/autocut', wrap(async (req, res) => {
-    let p = await load(req.params.id, res);
+    const p = await load(req.params.id, res);
     if (!p) return;
-    // clips imported before analysis existed get measured now (and remembered)
-    if (p.clips.some(c => !c.candidates)) {
-      const clips = [];
-      for (const c of p.clips) clips.push(!c.candidates ? { ...c, candidates: await analyzeClip(c) } : c);
-      await saveProject({ ...(await loadProject(p.id)), clips });
-      p = await loadProject(p.id);
-    }
-    let base = p;
-    if (req.body?.replace) {
-      // starting over: empty every part, then lay the structure out from the script again
-      base = { ...p, sections: p.sections.map(s => ({ ...s, placements: [] })) };
-      if (p.script?.text) base = applyScript(base, parseScript(p.script.text), p.script.text);
-    }
-    const drafted = autocut(base, p.clips.flatMap(c => c.candidates ?? []));
-    await saveProject(drafted);
+    const settings = await loadSettings();
+    if (settings.geminiKey) return res.status(202).json({ jobId: startAiCut(p.id, !!req.body?.replace, settings).id, ai: true });
+    const measured = await ensureCandidates(p.id);
+    const base = req.body?.replace ? startOver(measured) : measured;
+    await saveProject(autocut(base, measured.clips.flatMap(c => c.candidates ?? [])));
     res.json(await loadProject(p.id));
+  }));
+  app.get('/api/autocut/:jobId', (req, res) => {
+    const job = getAiJob(req.params.jobId);
+    if (!job) return res.status(404).json({ error: 'ไม่พบงาน' });
+    const { finished, ...rest } = job;
+    res.json({ ...rest, done: !!finished, progress: job.done });
+  });
+  app.get('/api/settings', wrap(async (_req, res) => { res.json(publicSettings(await loadSettings())); }));
+  app.put('/api/settings', wrap(async (req, res) => {
+    const s = await loadSettings();
+    const { geminiKey, geminiModel } = req.body ?? {};
+    if (geminiModel !== undefined && !GEMINI_MODELS.includes(geminiModel)) return res.status(400).json({ error: 'ไม่รู้จักรุ่นนี้' });
+    if (typeof geminiKey === 'string') { const k = geminiKey.trim(); if (k) s.geminiKey = k; else delete s.geminiKey; }
+    if (geminiModel) s.geminiModel = geminiModel;
+    await saveSettings(s);
+    res.json(publicSettings(s));
   }));
   app.get('/api/projects/:id/import', (req, res) => {
     const job = runningImport(req.params.id);

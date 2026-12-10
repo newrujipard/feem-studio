@@ -5,6 +5,7 @@ import { FPS, type Timeline } from '../../src/shared/timeline';
 import { suggestions, type ShotRef } from '../../src/shared/edit';
 import type { Candidate } from '../../src/shared/types';
 import { frameSrc } from '../api';
+import { aiSuggestions, seenAt } from '../../src/shared/vision';
 import { PRESET_LABEL } from '../labels';
 import { FieldsPanel } from './FieldsPanel';
 import type { Selection } from './Timeline';
@@ -20,7 +21,7 @@ const Notes: React.FC<{ s: SectionState }> = ({ s }) =>
 
 export const Inspector: React.FC<{
   project: Project; timeline: Timeline; selection: Selection; selectedBin: string | null;
-  onSection: (s: SectionState) => void; onTrim: (r: ShotRef, sec: number) => void; onReplace: (r: ShotRef, c: Candidate) => void;
+  onSection: (s: SectionState) => void; onTrim: (r: ShotRef, sec: number) => void; onReplace: (r: ShotRef, c: Pick<Candidate, 'clipId' | 'inSec' | 'outSec'>) => void;
   onRemove: (r: ShotRef) => void; onMirror: (r: ShotRef) => void; onSwap: (a: string, b: string) => void; onAddSelected: (sectionId: string) => void;
 }> = ({ project, timeline, selection, selectedBin, onSection, onTrim, onReplace, onRemove, onMirror, onSwap, onAddSelected }) => {
   const defs = [...defsFor(project).values()];
@@ -43,7 +44,11 @@ export const Inspector: React.FC<{
     if (!pl || !shot) return <aside className="inspector" />;
     const clip = project.clips.find(c => c.id === pl.clipId)!;
     const len = shot.durationInFrames / FPS;
-    const sugg = suggestions(project, r, 12);
+    const seen = seenAt(project, pl.clipId, pl.inSec);
+    const ai = project.clips.some(c => c.vision?.shots.length);
+    const sugg: { clipId: string; inSec: number; outSec: number; title?: string }[] = ai
+      ? aiSuggestions(project, r, 12).map(c => ({ clipId: c.clipId, inSec: c.inSec, outSec: c.outSec, title: `${c.desc}${c.outfit ? ` · ชุด: ${c.outfit}` : ''} · ${c.quality}/5` }))
+      : suggestions(project, r, 12);
     return (
       <aside className="inspector" data-testid="inspector-shot">
         <h3>{label(s.sectionId)} · ช็อต {r.index + 1}</h3>
@@ -61,13 +66,19 @@ export const Inspector: React.FC<{
             </div>
           </div>
         </div>
-        <h4>เปลี่ยนช็อต <span className="muted small">(ชุดเดียวกันขึ้นก่อน)</span></h4>
+        {(pl.reason || seen) && (
+          <div className="ai-note" data-testid="ai-note">
+            {pl.reason && <span><b>🤖 ทำไมเลือกช็อตนี้:</b> {pl.reason}</span>}
+            {seen && <span><b>AI เห็น:</b> {seen.desc}{seen.outfit ? ` · ชุด: ${seen.outfit}` : ''} · สวย {seen.quality}/5</span>}
+          </div>
+        )}
+        <h4>เปลี่ยนช็อต <span className="muted small">({ai ? 'AI เรียงชุดเดียวกันและช็อตสวยขึ้นก่อน' : 'ชุดเดียวกันขึ้นก่อน'})</span></h4>
         <div className="sugg">
           {sugg.length === 0 && <p className="muted small">ไม่มีช็อตอื่นเหลือ</p>}
           {sugg.map(c => {
             const cc = project.clips.find(x => x.id === c.clipId)!;
             return (
-              <button key={`${c.clipId}@${c.inSec}`} data-testid="suggestion" onClick={() => onReplace(r, c)} title={`${cc.sourceName} ${c.inSec}s`}>
+              <button key={`${c.clipId}@${c.inSec}`} data-testid="suggestion" onClick={() => onReplace(r, c)} title={('title' in c && c.title) || `${cc.sourceName} ${c.inSec}s`}>
                 <img src={frameSrc(project.id, cc, (c.inSec + c.outSec) / 2)} alt="" />
               </button>
             );

@@ -120,3 +120,32 @@ test('the editor fits one screen on a small laptop: white/pink panels, black sta
     expect(b.y + b.height).toBeLessThanOrEqual(700);
   }
 });
+
+test('AI eyes: save a Gemini key, Autocut watches the clips, each shot says why it was picked', async ({ page }) => {
+  await newProject(page, 'AI ดูคลิป');
+  await importFootage(page, 5);
+  await page.getByRole('button', { name: /^สคริปต์/ }).click();
+  await page.getByPlaceholder(/วางสคริปต์/).fill(SCRIPT);
+  await page.getByRole('button', { name: 'ใช้สคริปต์นี้' }).click();
+  await expect(page.getByTestId('script-caption')).toBeVisible();
+
+  await page.getByRole('button', { name: 'ตั้งค่า' }).click();
+  await page.getByTestId('gemini-key').fill('good-key');
+  await page.getByTestId('ai-settings').getByRole('button', { name: 'บันทึก' }).click();
+  await expect(page.getByTestId('ai-settings')).toContainText('ใส่ key แล้ว (…-key)');
+  await expect(page.getByTestId('gemini-key')).toHaveValue('');
+  await page.getByRole('button', { name: 'ตั้งค่า' }).click();
+
+  await page.getByRole('button', { name: '✨ Autocut' }).click();
+  await expect(page.getByText(/AI กำลัง/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('block').first()).toBeVisible({ timeout: 120_000 });
+  await page.getByTestId('block').first().click();
+  await expect(page.getByTestId('ai-note')).toContainText('ทำไมเลือกช็อตนี้: ตรงกับสคริปต์ท่อน hook');
+  await expect(page.getByTestId('ai-note')).toContainText('AI เห็น: ฟีมเดินเข้ากล้อง');
+  await page.screenshot({ path: 'tests/out/editor-ai.png' });
+
+  // leave no key behind for the other tests
+  await page.getByRole('button', { name: 'ตั้งค่า' }).click();
+  await page.getByTestId('ai-settings').getByRole('button', { name: 'ลบ key' }).click();
+  await expect(page.getByTestId('ai-settings')).toContainText('ยังไม่ได้ใส่ key');
+});

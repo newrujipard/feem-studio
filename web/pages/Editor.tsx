@@ -13,6 +13,7 @@ import { RenderButton } from '../components/RenderButton';
 import { Timeline, type Selection } from '../components/Timeline';
 import { Inspector } from '../components/Inspector';
 import { placementFor } from '../selection';
+import { AiSettings } from '../components/AiSettings';
 
 export const Editor: React.FC<{ id: string }> = ({ id }) => {
   const [project, setProject] = useState<Project | null>(null);
@@ -66,7 +67,24 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
     const filled = project.sections.some(s => s.placements.length);
     if (filled && !confirm(project.script?.text ? 'ตัดใหม่ทั้งหมดตามโครงสคริปต์? ช็อตที่จัดไว้ตอนนี้จะถูกแทนที่ (กดย้อนกลับได้)' : 'ตัดใหม่ทั้งหมด? ช็อตที่จัดไว้ตอนนี้จะถูกแทนที่ (กดย้อนกลับได้)')) return;
     setBusy('กำลังตัดร่างแรก…');
-    try { if (await flush()) { adopt(await api.autocut(project.id, filled)); setSelection(null); } }
+    try {
+      if (!(await flush())) return;
+      const r = await api.autocut(project.id, filled);
+      if ('jobId' in r) {
+        for (;;) {
+          const st = await api.autocutStatus(r.jobId);
+          setBusy(st.stage === 'look' ? `🤖 AI กำลังดูคลิป ${st.progress}/${st.total}…` : st.stage === 'match' ? '🤖 AI กำลังเลือกช็อตตามสคริปต์…' : 'กำลังเตรียมฟุตเทจ…');
+          if (st.done) {
+            if (st.error) throw new Error(st.error);
+            if (st.project) adopt(st.project);
+            if (st.warning) alert(st.warning);
+            break;
+          }
+          await new Promise(res => setTimeout(res, 1000));
+        }
+      } else adopt(r);
+      setSelection(null);
+    }
     catch (e: any) { alert(`Autocut ไม่สำเร็จ: ${e.message}`); }
     finally { setBusy(''); }
   };
@@ -95,6 +113,7 @@ export const Editor: React.FC<{ id: string }> = ({ id }) => {
               </label>
               <label>สีรอง <input type="color" value={project.style.accent} onChange={e => update(p => ({ ...p, style: { ...p.style, accent: e.target.value } }))} /></label>
               <label><input type="checkbox" checked={project.audio.keepOriginal} onChange={e => update(p => ({ ...p, audio: { ...p.audio, keepOriginal: e.target.checked } }))} /> เก็บเสียงจริงในคลิป</label>
+              <AiSettings />
               {project.audio.keepOriginal && <label>ความดัง <input type="range" min={0} max={1} step={0.05} value={project.audio.volume} onChange={e => update(p => ({ ...p, audio: { ...p.audio, volume: Number(e.target.value) } }))} /></label>}
             </div>
           )}

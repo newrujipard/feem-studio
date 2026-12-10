@@ -10,7 +10,27 @@ export interface Clip {
   segments?: Segment[];
   /** measured candidate shots, used by autocut and by "เปลี่ยนช็อต" suggestions */
   candidates?: Candidate[];
+  /** what the AI saw in this clip, shot by shot (Gemini) */
+  vision?: ClipVision;
 }
+
+export type ShotKind = 'full' | 'medium' | 'closeup' | 'detail' | 'scenery' | 'talking' | 'selfie' | 'other';
+/** One shot of a clip as the AI described it. */
+export interface VisionShot {
+  inSec: number; outSec: number;
+  /** what happens, in Thai */
+  desc: string;
+  /** the outfit Feem wears ('' if none) */
+  outfit: string;
+  kind: ShotKind; action: string;
+  /** Feem is in the frame */
+  feem: boolean;
+  /** 1 (unusable: blurry, eyes closed, shaky) … 5 (beautiful) */
+  quality: number;
+  /** what is said, if anyone speaks */
+  speech?: string;
+}
+export interface ClipVision { model: string; shots: VisionShot[] }
 
 /** A stretch of footage that could become one shot, with what we measured about it. */
 export interface Candidate {
@@ -31,7 +51,9 @@ export interface Segment { inSec: number; outSec: number; thumbPath: string; man
 
 export interface Placement { clipId: string; inSec: number; outSec: number | null; mirror: boolean;
   /** when placed from a segment: the shot may not run past this second of the clip */
-  limitSec?: number }
+  limitSec?: number;
+  /** why the AI picked this shot */
+  reason?: string }
 
 export interface SectionNotes { shots: string[]; vo: string; visual: string[] }
 

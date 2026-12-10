@@ -28,7 +28,7 @@ export function trimShot(p: Project, r: ShotRef, sec: number): Project {
 }
 
 /** Put a different candidate shot in this place, keeping the mirror setting. */
-export function replaceShot(p: Project, r: ShotRef, c: Candidate): Project {
+export function replaceShot(p: Project, r: ShotRef, c: Pick<Candidate, 'clipId' | 'inSec' | 'outSec'>): Project {
   const shot = get(p, r);
   if (!shot) return p;
   return mapSection(p, r.sectionId, pls => { pls[r.index] = { clipId: c.clipId, inSec: c.inSec, outSec: null, mirror: shot.mirror, limitSec: c.outSec }; return pls; });

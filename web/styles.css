@@ -263,3 +263,8 @@ html:has(.editor), body:has(.editor) { height: 100%; overflow: hidden; }
 .editor.dark .topbar > .muted.small { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .editor.dark .topbar .status { white-space: nowrap; }
 .timeline { overflow: hidden; }
+.ai-settings { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--d3); }
+.ai-settings .row { display: flex; gap: 6px; }
+.ai-settings .link { color: var(--cyan); text-decoration: underline; font-size: 12px; }
+.ai-note { background: var(--d2); border-radius: 10px; padding: 8px 10px; font-size: 12px; line-height: 1.5; display: grid; gap: 4px; }
+.ai-note b { color: var(--cyan); }
