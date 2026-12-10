@@ -1,0 +1,23 @@
+import type { Clip, Project, ReviewType } from '../src/shared/types';
+
+async function j<T>(res: Response): Promise<T> {
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `HTTP ${res.status}`);
+  return res.json();
+}
+const send = (method: string, body?: unknown) => ({ method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+
+export type ProjectSummary = Pick<Project, 'id' | 'name' | 'reviewType' | 'updatedAt'>;
+export const api = {
+  list: () => fetch('/api/projects').then(r => j<ProjectSummary[]>(r)),
+  create: (name: string, reviewType: ReviewType) => fetch('/api/projects', send('POST', { name, reviewType })).then(r => j<Project>(r)),
+  get: (id: string) => fetch(`/api/projects/${id}`).then(r => j<Project>(r)),
+  save: (p: Project) => fetch(`/api/projects/${p.id}`, send('PUT', p)).then(r => j<Project>(r)),
+  pickFolder: () => fetch('/api/pick-folder', send('POST')).then(r => j<{ folder?: string; cancelled?: boolean }>(r)),
+  importFolder: (id: string, folder: string) => fetch(`/api/projects/${id}/import`, send('POST', { folder })).then(r => j<{ clips: Clip[]; ignored: string[] }>(r)),
+  render: (id: string) => fetch(`/api/projects/${id}/render`, send('POST')).then(r => j<{ jobId: string }>(r)),
+  reveal: (file: string) => fetch('/api/reveal', send('POST', { file })),
+};
+
+export const previewSrc = (projectId: string) => (c: Clip) => `/media/${projectId}/${c.id}/${c.kind === 'video' ? 'proxy.mp4' : 'normalized.jpg'}`;
+export const thumbSrc = (projectId: string, c: Clip) => `/media/${projectId}/${c.id}/thumb.jpg`;
+export const TYPE_LABEL: Record<ReviewType, string> = { fashion: 'ลองชุด / ร้านเสื้อผ้า', clinic: 'คลินิก / บิวตี้', food: 'อาหาร / คาเฟ่' };
