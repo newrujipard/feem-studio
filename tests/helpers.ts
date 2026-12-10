@@ -18,3 +18,19 @@ export function meanLuma(file: string, t = 0.5): number {
     '-vf', 'scale=64:-1,format=gray', '-f', 'rawvideo', '-']);
   return out.reduce((a, b) => a + b, 0) / out.length;
 }
+
+import { createServer, type Server } from 'node:http';
+import { createReadStream, statSync } from 'node:fs';
+/** Minimal static file server (supports Range) for feeding media to the renderer in tests. */
+export function serveDir(dir: string): Promise<{ url: string; server: Server }> {
+  const server = createServer((req, res) => {
+    const file = join(dir, decodeURIComponent((req.url || '/').split('?')[0]));
+    let size: number;
+    try { size = statSync(file).size; } catch { res.statusCode = 404; return res.end(); }
+    const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+    const start = m && m[1] ? Number(m[1]) : 0, end = m && m[2] ? Number(m[2]) : size - 1;
+    res.writeHead(m ? 206 : 200, { 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes', ...(m ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}) });
+    createReadStream(file, { start, end }).pipe(res);
+  });
+  return new Promise(r => server.listen(0, '127.0.0.1', () => r({ url: `http://127.0.0.1:${(server.address() as any).port}`, server })));
+}

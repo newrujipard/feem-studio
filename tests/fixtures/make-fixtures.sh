@@ -15,4 +15,6 @@ FF="ffmpeg -hide_banner -loglevel error -y"
 [ -f photo.jpg ] || $FF -f lavfi -i "testsrc2=size=1200x1600:rate=1:duration=1" -frames:v 1 photo.jpg
 [ -f IMG_0001.AAE ] || echo '<plist/>' > IMG_0001.AAE
 [ -f .DS_Store ] || printf '\0' > .DS_Store
+[ -f h264-4s.mp4 ] || ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=1080x1920:rate=30:duration=4" -f lavfi -i "sine=frequency=330:duration=4" \
+  -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -shortest h264-4s.mp4
 echo "$OUT"
