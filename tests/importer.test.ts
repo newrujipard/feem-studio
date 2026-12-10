@@ -85,3 +85,16 @@ describe('importer without zscale', () => {
     } finally { delete process.env.FEEM_NO_ZSCALE; }
   }, 120000);
 });
+
+describe('encoder choice', () => {
+  it('uses the Mac hardware encoder when available', () => {
+    const a = imp.encoderArgs('master', 'darwin', true);
+    expect(a).toContain('h264_videotoolbox');
+    expect(a).not.toContain('libx264');
+    expect(imp.encoderArgs('proxy', 'darwin', true)).toContain('h264_videotoolbox');
+  });
+  it('falls back to libx264 elsewhere or when videotoolbox is missing', () => {
+    expect(imp.encoderArgs('master', 'linux', true)).toContain('libx264');
+    expect(imp.encoderArgs('master', 'darwin', false)).toContain('libx264');
+  });
+});

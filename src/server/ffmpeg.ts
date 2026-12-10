@@ -44,3 +44,8 @@ export async function probe(path: string): Promise<ProbeResult> {
 export async function hasFilter(name: string): Promise<boolean> {
   try { return new RegExp(`\\s${name}\\s`).test(await run(FFMPEG(), ['-hide_banner', '-filters'])); } catch { return false; }
 }
+
+/** Whether this ffmpeg build has a given encoder (e.g. h264_videotoolbox on macOS). */
+export async function hasEncoder(name: string): Promise<boolean> {
+  try { return new RegExp(`\\s${name}\\s`).test(await run(FFMPEG(), ['-hide_banner', '-encoders'])); } catch { return false; }
+}

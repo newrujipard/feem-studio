@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { Clip } from '../shared/types';
 import { mediaDir } from './paths';
-import { ffmpeg, hasFilter, probe } from './ffmpeg';
+import { ffmpeg, hasEncoder, hasFilter, probe } from './ffmpeg';
 
 const VIDEO = ['.mov', '.mp4', '.m4v'];
 const STILL = ['.jpg', '.jpeg', '.png', '.heic'];
@@ -37,6 +37,19 @@ export function classifyEntries(names: string[]): { videos: string[]; stills: st
   return { videos, stills, ignored };
 }
 
+/** Video encoder flags: Apple's hardware H.264 encoder on Macs (much faster), libx264 elsewhere. */
+export function encoderArgs(kind: 'master' | 'proxy', os: string = platform(), hasVideoToolbox = false): string[] {
+  if (os === 'darwin' && hasVideoToolbox) {
+    return ['-c:v', 'h264_videotoolbox', '-b:v', kind === 'master' ? '16M' : '2M', '-profile:v', 'high', '-allow_sw', '1'];
+  }
+  return ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', kind === 'master' ? '18' : '30'];
+}
+let vt: Promise<boolean> | null = null;
+const videoEncoder = async (kind: 'master' | 'proxy') => {
+  vt ??= platform() === 'darwin' ? hasEncoder('h264_videotoolbox') : Promise.resolve(false);
+  return encoderArgs(kind, platform(), await vt);
+};
+
 const exists = (p: string) => access(p).then(() => true, () => false);
 
 async function importVideo(src: string, dir: string): Promise<Omit<Clip, 'id' | 'sourceName'>> {
@@ -46,9 +59,9 @@ async function importVideo(src: string, dir: string): Promise<Omit<Clip, 'id' | 
   const thumbPath = join(dir, 'thumb.jpg');
   const vf = [info.isHdr ? await hdrFilter() : 'format=yuv420p', COVER, 'fps=30', 'setsar=1'].join(',');
   const audio = info.hasAudio ? ['-c:a', 'aac', '-b:a', '160k', '-ar', '48000'] : ['-an'];
-  await ffmpeg(['-i', src, '-vf', vf, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
+  await ffmpeg(['-i', src, '-vf', vf, ...(await videoEncoder('master')), '-pix_fmt', 'yuv420p',
     ...BT709, ...audio, '-movflags', '+faststart', normalizedPath]);
-  await ffmpeg(['-i', normalizedPath, '-vf', 'scale=540:960', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '30',
+  await ffmpeg(['-i', normalizedPath, '-vf', 'scale=540:960', ...(await videoEncoder('proxy')), '-pix_fmt', 'yuv420p',
     '-g', '15', ...audio, '-movflags', '+faststart', proxyPath]);
   const t = Math.min(0.5, info.durationSec / 2);
   await ffmpeg(['-ss', String(t), '-i', normalizedPath, '-frames:v', '1', '-vf', 'scale=216:384', '-q:v', '4', thumbPath]);
